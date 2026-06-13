@@ -1,17 +1,13 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router";
 import {
-  Package,
-  UserCheck,
   DollarSign,
   Menu,
   X,
-  Settings2,
-  SlidersHorizontal,
-  StoreIcon,
   ChevronDown,
-  CopySlashIcon,
   Armchair,
   ChefHat,
+  FileSpreadsheet,
+  ReceiptText,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/shared/ui/toast";
@@ -437,6 +433,16 @@ export default function MainLayout() {
       label: "Cocina",
       to: "/sales/kitchen",
       icon: <ChefHat size={18} />,
+    },
+    {
+      label: "Facturas servicio",
+      to: "/sales/service-billing/list",
+      icon: <ReceiptText size={18} />,
+    },
+    {
+      label: "SIRE ventas",
+      to: "/sales/sire/ventas",
+      icon: <FileSpreadsheet size={18} />,
     },
   ];
 

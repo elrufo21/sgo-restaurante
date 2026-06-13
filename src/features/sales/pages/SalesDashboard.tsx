@@ -3,6 +3,8 @@ import {
   Armchair,
   ChefHat,
   DollarSign,
+  FileSpreadsheet,
+  FileText,
   LucideDollarSign,
   NotebookPen,
   ReceiptText,
@@ -41,10 +43,28 @@ const cards = [
     route: "/sales/small_cash",
   },
   {
+    title: "Facturar servicio",
+    desc: "Emite facturas por servicios con calculo de IGV.",
+    icon: <FileText className="w-10 h-10 text-cyan-700" />,
+    route: "/sales/service-billing",
+  },
+  {
+    title: "Facturas de servicio",
+    desc: "Consulta facturas registradas desde DocumentoVenta.",
+    icon: <ReceiptText className="w-10 h-10 text-sky-700" />,
+    route: "/sales/service-billing/list",
+  },
+  {
     title: "Resumen de boletas",
     desc: "Visualiza y exporta boletas por rango de fechas.",
     icon: <ReceiptText className="w-10 h-10 text-violet-600" />,
     route: "/sales/boletas_summary",
+  },
+  {
+    title: "SIRE ventas",
+    desc: "Consulta registros exportados por periodo y rango de fechas.",
+    icon: <FileSpreadsheet className="w-10 h-10 text-emerald-700" />,
+    route: "/sales/sire/ventas",
   },
 ];
 

@@ -11,6 +11,9 @@ import PurchanseCreate from "@/features/purchanses/pages/purchanseCreate";
 import PurchanseEdit from "@/features/purchanses/pages/purchanseEdit";
 import SmallCashPage from "./pages/SmallCashPage";
 import KitchenOrdersPage from "./pages/KitchenOrdersPage";
+import ServiceBillingPage from "./pages/ServiceBillingPage";
+import ServiceBillingListPage from "./pages/ServiceBillingListPage";
+import SireVentasRegistrosPage from "./pages/SireVentasRegistrosPage";
 
 export default [
   {
@@ -176,6 +179,37 @@ export default [
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
         { label: "Caja chica" },
+      ],
+    },
+  },
+  {
+    path: "sales/service-billing",
+    element: <ServiceBillingPage />,
+    handle: {
+      breadcrumb: [
+        { label: "Ventas", to: "/sales" },
+        { label: "Facturar servicio" },
+      ],
+    },
+  },
+  {
+    path: "sales/service-billing/list",
+    element: <ServiceBillingListPage />,
+    handle: {
+      breadcrumb: [
+        { label: "Ventas", to: "/sales" },
+        { label: "Facturar servicio", to: "/sales/service-billing" },
+        { label: "Listado" },
+      ],
+    },
+  },
+  {
+    path: "sales/sire/ventas",
+    element: <SireVentasRegistrosPage />,
+    handle: {
+      breadcrumb: [
+        { label: "Ventas", to: "/sales" },
+        { label: "SIRE ventas" },
       ],
     },
   },
