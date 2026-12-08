@@ -1,19 +1,19 @@
 import { Navigate, RouterProvider, createBrowserRouter } from "react-router";
-import cashFlowRoutes from "@/features/cashFlow/routes";
-import maintenanceRoutes from "@/features/maintenance/routes";
-import productRoutes from "@/features/products/routes";
-import customerRoutes from "../features/customers/routes";
-import salesRoutes from "../features/sales/routes";
-import posRoutes from "../features/pos/routes";
-import purchansesRoutes from "../features/purchanses/routes";
-import shoppingRoutes from "../features/shopping/routes";
-import sendNoteRoutes from "../features/sendNote/routes";
-import boletasSummaryRoutes from "../features/boletasSummary/routes";
-import configurationRoutes from "../features/configuration/routes";
-import tablesRoutes from "../features/tables/routes";
-import MainLayout from "./layouts/MainLayout";
+import cashFlowRoutes from "@/app/cashFlow/routes";
+import maintenanceRoutes from "@/app/maintenance/routes";
+import productRoutes from "@/app/products/routes";
+import customerRoutes from "./customers/routes";
+import salesRoutes from "./sales/routes";
+import posRoutes from "./pos/routes";
+import purchansesRoutes from "./purchases/routes";
+import shoppingRoutes from "./shopping/routes";
+import sendNoteRoutes from "./sendNote/routes";
+import boletasSummaryRoutes from "./boletasSummary/routes";
+import configurationRoutes from "./configuration/routes";
+import tablesRoutes from "./tables/routes";
+import MainLayout from "./layout/MainLayout";
 import { RedirectIfAuthenticated, RequireAuth } from "./guards/AuthGuard";
-import LoginPage from "@/features/auth/LoginPage";
+import LoginPage from "@/app/auth/pages/LoginPage";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
 
 const router = createBrowserRouter([

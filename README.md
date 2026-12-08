@@ -58,6 +58,6 @@ npm run build:vercel
 
 ## Notas de arquitectura
 
-- El endpoint de backend se centraliza en `src/config.ts`.
+- El endpoint de backend se centraliza en `src/shared/config/api.ts`.
 - Para construir endpoints se usa `buildApiUrl(path)`.
 - Evita hardcodes de host en componentes/stores para mantener escalabilidad por entorno.

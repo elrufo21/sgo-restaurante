@@ -4,7 +4,7 @@ import DataTable from "@/components/DataTable";
 import { Pencil, PlusIcon, Trash2 } from "lucide-react";
 import { toast } from "@/shared/ui/toast";
 import { createColumnHelper } from "@tanstack/react-table";
-import { useDialogStore } from "@/store/app/dialog.store";
+import { useDialogStore } from "@/app/store/dialog.store";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 
 interface ColumnConfig<T> {
