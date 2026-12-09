@@ -86,7 +86,7 @@ export function LoginPage() {
         position: "relative",
         overflow: "hidden",
         background:
-          "radial-gradient(circle at 20% 20%, #102655 0%, #081633 45%, #040d24 100%)",
+          "radial-gradient(circle at 0% 0%, rgba(190,24,93,0.28), transparent 32%), radial-gradient(circle at 100% 100%, rgba(127,29,29,0.3), transparent 34%), linear-gradient(135deg, #0b0a10, #12111b 55%, #0a0a0f)",
       }}
     >
       <Box
@@ -97,7 +97,7 @@ export function LoginPage() {
           opacity: 0.24,
           pointerEvents: "none",
           backgroundImage:
-            "linear-gradient(to right, rgba(59,130,246,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(59,130,246,0.14) 1px, transparent 1px)",
+            "linear-gradient(to right, rgba(244,63,94,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(244,63,94,0.1) 1px, transparent 1px)",
           backgroundSize: "34px 34px",
         }}
       />
@@ -110,10 +110,10 @@ export function LoginPage() {
           maxWidth: 840,
           overflow: "hidden",
           borderRadius: "18px",
-          border: "1px solid rgba(148,163,184,0.18)",
+          border: "1px solid rgba(225,29,72,0.6)",
           background:
-            "linear-gradient(135deg, rgba(16,31,64,0.94), rgba(10,24,55,0.94))",
-          boxShadow: "0 16px 42px rgba(2, 6, 23, 0.42)",
+            "linear-gradient(135deg, rgba(23,19,27,0.98), rgba(13,12,19,0.98))",
+          boxShadow: "0 16px 42px rgba(2, 6, 23, 0.58)",
           display: "grid",
           gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
         }}
@@ -148,7 +148,7 @@ export function LoginPage() {
             alignItems: "center",
             justifyContent: "center",
             background:
-              "linear-gradient(165deg, rgba(14,30,64,0.82), rgba(9,22,49,0.92))",
+              "linear-gradient(165deg, rgba(23,19,27,0.92), rgba(13,12,19,0.98))",
           }}
         >
           <Box sx={{ width: "100%", maxWidth: 340 }}>
@@ -161,9 +161,9 @@ export function LoginPage() {
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#e0f2fe",
-                  background: "linear-gradient(135deg, #3b82f6, #06b6d4)",
-                  boxShadow: "0 6px 16px rgba(14,165,233,0.35)",
+                  color: "#fff1f2",
+                  background: "linear-gradient(135deg, #be123c, #f43f5e)",
+                  boxShadow: "0 6px 16px rgba(225,29,72,0.32)",
                 }}
               >
                 <LogIn size={16} />
@@ -182,7 +182,7 @@ export function LoginPage() {
                 </Typography>
                 <Typography
                   sx={{
-                    color: "rgba(148,163,184,0.95)",
+                    color: "rgba(203, 195, 205, 0.88)",
                     fontSize: "0.95rem",
                     mt: 0.6,
                   }}
@@ -232,21 +232,21 @@ export function LoginPage() {
                       "& .MuiOutlinedInput-root": {
                         height: 44,
                         borderRadius: "10px",
-                        color: "#e2e8f0",
-                        backgroundColor: "rgba(30,41,59,0.5)",
+                        color: "#f1edf2",
+                        backgroundColor: "rgba(24,22,31,0.74)",
                         "& fieldset": {
-                          borderColor: "rgba(148,163,184,0.22)",
+                          borderColor: "rgba(203,195,205,0.2)",
                         },
                         "&:hover fieldset": {
-                          borderColor: "rgba(56,189,248,0.5)",
+                          borderColor: "rgba(244,63,94,0.58)",
                         },
                         "&.Mui-focused fieldset": {
-                          borderColor: "#38bdf8",
-                          boxShadow: "0 0 0 3px rgba(56,189,248,0.22)",
+                          borderColor: "#f43f5e",
+                          boxShadow: "0 0 0 3px rgba(244,63,94,0.2)",
                         },
                       },
                       "& .MuiOutlinedInput-input::placeholder": {
-                        color: "rgba(148,163,184,0.95)",
+                        color: "rgba(203,195,205,0.7)",
                         opacity: 1,
                       },
                       "& .MuiFormHelperText-root": {
@@ -296,7 +296,7 @@ export function LoginPage() {
                             }
                             onClick={() => setShowPassword((prev) => !prev)}
                             edge="end"
-                            sx={{ color: "rgba(148,163,184,0.95)" }}
+                            sx={{ color: "rgba(203,195,205,0.78)" }}
                           >
                             {showPassword ? (
                               <EyeOff size={18} />
@@ -324,22 +324,22 @@ export function LoginPage() {
                       "& .MuiOutlinedInput-root": {
                         height: 44,
                         borderRadius: "10px",
-                        color: "#e2e8f0",
+                        color: "#f1edf2",
                         marginTop: 1,
-                        backgroundColor: "rgba(30,41,59,0.5)",
+                        backgroundColor: "rgba(24,22,31,0.74)",
                         "& fieldset": {
-                          borderColor: "rgba(148,163,184,0.22)",
+                          borderColor: "rgba(203,195,205,0.2)",
                         },
                         "&:hover fieldset": {
-                          borderColor: "rgba(56,189,248,0.5)",
+                          borderColor: "rgba(244,63,94,0.58)",
                         },
                         "&.Mui-focused fieldset": {
-                          borderColor: "#38bdf8",
-                          boxShadow: "0 0 0 3px rgba(56,189,248,0.22)",
+                          borderColor: "#f43f5e",
+                          boxShadow: "0 0 0 3px rgba(244,63,94,0.2)",
                         },
                       },
                       "& .MuiOutlinedInput-input::placeholder": {
-                        color: "rgba(148,163,184,0.95)",
+                        color: "rgba(203,195,205,0.7)",
                         opacity: 1,
                       },
                       "& .MuiFormHelperText-root": {
@@ -379,15 +379,15 @@ export function LoginPage() {
                   fontSize: "0.95rem",
                   fontWeight: 700,
                   color: "#f8fafc",
-                  background: "linear-gradient(90deg, #3b82f6, #06b6d4)",
-                  boxShadow: "0 8px 18px rgba(14, 165, 233, 0.28)",
+                  background: "linear-gradient(100deg, #9f1239, #e11d48 58%, #ef4444)",
+                  boxShadow: "0 8px 18px rgba(190,24,93,0.3)",
                   "&:hover": {
-                    background: "linear-gradient(90deg, #2563eb, #0891b2)",
+                    background: "linear-gradient(100deg, #881337, #be123c 58%, #dc2626)",
                   },
                   "&.Mui-disabled": {
                     color: "rgba(248,250,252,0.8)",
                     background:
-                      "linear-gradient(90deg, rgba(59,130,246,0.65), rgba(6,182,212,0.65))",
+                      "linear-gradient(100deg, rgba(159,18,57,0.68), rgba(225,29,72,0.68) 58%, rgba(239,68,68,0.68))",
                   },
                 }}
               >
