@@ -40,7 +40,7 @@ interface PosState {
   editingNotaId: number | null;
   serverItemsFromNota: PosCartItem[];
   isEditingMode: boolean;
-  addProduct: (product: Product, quantity?: number) => void;
+  setProductQuantity: (product: Product, quantity: number) => void;
   setItems: (items: PosCartItem[]) => void;
   setEditingNota: (notaId: number | null) => void;
   setEditingMode: (isEditing: boolean) => void;
@@ -119,7 +119,7 @@ export const usePosStore = create<PosState>()(
           };
         }),
 
-      addProduct: (product, quantity = 1) =>
+      setProductQuantity: (product, quantity) =>
         set((state) => {
           const basePrice =
             toNumber((product as any).preVenta ?? 0) ||
@@ -139,42 +139,27 @@ export const usePosStore = create<PosState>()(
               ? productDetailId
               : undefined;
           const productUnit = normalizeText((product as any).unidadMedida);
-          const existing = state.items.find(
-            (item) =>
-              item.productId === product.id &&
-              (toNumber(item.detalleId, 0) || 0) ===
-                (normalizedDetailId ?? 0) &&
-              normalizeText(item.unidadMedida) === productUnit
-          );
-          const currentQty = toNonNegative(existing?.cantidad ?? 0);
-          const desiredQty = currentQty + quantity;
-          const nextQty = Math.max(desiredQty, 1);
-          const currentPrice = toNonNegative(existing?.precio ?? basePrice);
-          const nextPrice = Math.max(currentPrice, minPrice);
+          const matches = (item: PosCartItem) =>
+            item.productId === product.id &&
+            (toNumber(item.detalleId, 0) || 0) === (normalizedDetailId ?? 0) &&
+            normalizeText(item.unidadMedida) === productUnit;
+          const existing = state.items.find(matches);
+          const nextQty = toNonNegative(quantity);
 
-          if (nextQty <= 0) return state;
-
-          if (
-            existing &&
-            nextQty === existing.cantidad &&
-            existing.precio === nextPrice &&
-            toNonNegative(existing.precioMinimo ?? 0) === minPrice
-          ) {
-            return state;
+          if (nextQty === 0) {
+            if (!existing) return state;
+            const items = state.items.filter((item) => !matches(item));
+            return { items, totals: calculateTotals(items) };
           }
+
+          if (existing?.cantidad === nextQty) return state;
 
           const nextItems = existing
             ? state.items.map((item) =>
-                item.productId === product.id &&
-                (toNumber(item.detalleId, 0) || 0) ===
-                  (normalizedDetailId ?? 0) &&
-                normalizeText(item.unidadMedida) === productUnit
+                matches(item)
                   ? {
                       ...item,
                       cantidad: nextQty,
-                      precio: nextPrice,
-                      precioMinimo: minPrice,
-                      valorUM: reductionValue,
                     }
                   : item
               )

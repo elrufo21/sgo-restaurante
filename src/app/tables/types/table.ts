@@ -18,6 +18,7 @@ export interface TableOrderItem {
   name: string;
   category?: string;
   price: number;
+  cost?: number;
   qty: number;
   amount: number;
 }
@@ -39,6 +40,7 @@ export interface TableOrder {
   total: number;
   items?: TableOrderItem[];
   notes?: string;
+  customerName?: string;
   backendOrderId?: number;
   serie?: string;
   numero?: string;

@@ -1,5 +1,8 @@
 import POSPage from "./pages/POSPage";
-import PaymentPage from "./pages/PaymentPage";
+
+const loadPaymentPage = async () => ({
+  Component: (await import("./pages/PaymentPage")).default,
+});
 
 export default [
   {
@@ -11,7 +14,7 @@ export default [
   },
   {
     path: "pos/payment",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "POS", to: "/pos" },
@@ -21,7 +24,7 @@ export default [
   },
   {
     path: "pos/payment/:notaId",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "POS", to: "/pos" },

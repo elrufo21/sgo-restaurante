@@ -29,6 +29,9 @@ const router = createBrowserRouter([
   {
     path: "/",
     errorElement: <RouteErrorBoundary />,
+    hydrateFallbackElement: (
+      <p role="status" className="p-4 text-sm text-slate-600">Cargando…</p>
+    ),
     element: (
       <RequireAuth>
         <MainLayout />

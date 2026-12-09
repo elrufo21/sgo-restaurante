@@ -210,14 +210,14 @@ export default function TablesMaintenancePage() {
             <Armchair className="h-4 w-4 text-slate-700" />
             Mesas registradas ({visibleTables.length})
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             <input
               type="text"
               data-no-uppercase="true"
               placeholder="Buscar mesa o zona"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-10 w-52 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none ring-[#96312a]/30 transition focus:border-[#96312a] focus:ring-2"
+              className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-800 outline-none ring-[#96312a]/30 transition focus:border-[#96312a] focus:ring-2 sm:w-52 sm:text-sm"
             />
             <Link
               to="/sales/tables"

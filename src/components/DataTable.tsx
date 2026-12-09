@@ -24,9 +24,8 @@ import {
   ChevronLast,
   ChevronLeft,
   ChevronRight,
-  Search,
-  X,
 } from "lucide-react";
+import SearchInput from "@/components/inputs/SearchInput";
 import { useDialogStore } from "@/app/store/dialog.store";
 
 declare module "@tanstack/react-table" {
@@ -351,6 +350,7 @@ export default function DataTable<T extends RowData>({
 
   return (
     <section className="w-full rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_-18px_rgba(15,23,42,0.45)]">
+      {(showSearch || toolbarLeading || toolbarAction || renderFilters) ? (
       <div className="border-b border-slate-200 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -358,29 +358,16 @@ export default function DataTable<T extends RowData>({
               <div className="shrink-0">{toolbarLeading}</div>
             ) : null}
             {showSearch ? (
-              <div className={`relative ${searchContainerClassName}`}>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
+                <SearchInput
                   ref={searchRef}
                   autoFocus
                   placeholder={searchPlaceholder}
-                  data-no-uppercase="true"
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-9 text-sm text-slate-800 outline-none transition focus:border-[#B23636] focus:ring-2 focus:ring-[#B23636]/20"
+                  className={searchContainerClassName}
                   value={globalFilter}
                   onChange={(e) => handleGlobalFilterChange(e.target.value)}
                   onInput={handleSearchInput}
+                  onClear={() => handleGlobalFilterChange("")}
                 />
-                {globalFilter ? (
-                  <button
-                    type="button"
-                    onClick={() => handleGlobalFilterChange("")}
-                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                    aria-label="Limpiar búsqueda"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                ) : null}
-              </div>
             ) : null}
             {toolbarAction ? (
               <div className="shrink-0">{toolbarAction}</div>
@@ -392,6 +379,7 @@ export default function DataTable<T extends RowData>({
           </div>
         </div>
       </div>
+      ) : null}
 
       <div className="space-y-3 px-3 py-3 md:hidden">
         {isLoading ? (

@@ -8,7 +8,6 @@ import type {
   BoletaSummarySendBajaPayload,
   BoletaSummarySendPayload,
 } from "@/app/boletasSummary/types/boletasSummary";
-import { Workbook } from "exceljs";
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
 import {
   Download,
@@ -498,6 +497,7 @@ export default function BoletasSummaryPage() {
     }
 
     try {
+      const { Workbook } = await import("exceljs");
       const workbook = new Workbook();
       workbook.creator = "SGO";
       workbook.created = new Date();

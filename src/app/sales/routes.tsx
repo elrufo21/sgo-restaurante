@@ -1,7 +1,5 @@
 import SalesDashboard from "./pages/SalesDashboard";
 import POSPage from "@/app/pos/pages/POSPage";
-import PaymentPage from "@/app/pos/pages/PaymentPage";
-import TablePaymentPage from "@/app/pos/pages/TablePaymentPage";
 import SendNoteList from "@/app/sendNote/pages/sendNoteList";
 import SendNoteCreate from "@/app/sendNote/pages/sendNoteCreate";
 import SendNoteEdit from "@/app/sendNote/pages/sendNoteEdit";
@@ -14,6 +12,10 @@ import KitchenOrdersPage from "./pages/KitchenOrdersPage";
 import ServiceBillingPage from "./pages/ServiceBillingPage";
 import ServiceBillingListPage from "./pages/ServiceBillingListPage";
 import SireVentasRegistrosPage from "./pages/SireVentasRegistrosPage";
+
+const loadPaymentPage = async () => ({
+  Component: (await import("@/app/pos/pages/PaymentPage")).default,
+});
 
 export default [
   {
@@ -71,7 +73,7 @@ export default [
   },
   {
     path: "sales/pos/payment",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
@@ -128,7 +130,7 @@ export default [
   },
   {
     path: "sales/pos/payment/:notaId",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
@@ -139,7 +141,9 @@ export default [
   },
   {
     path: "sales/pos/table-payment/:notaId",
-    element: <TablePaymentPage />,
+    lazy: async () => ({
+      Component: (await import("@/app/pos/pages/TablePaymentPage")).default,
+    }),
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
@@ -150,7 +154,7 @@ export default [
   },
   {
     path: "sales/order_notes/:notaId/view",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
@@ -161,7 +165,7 @@ export default [
   },
   {
     path: "sales/order_notes/:notaId/edit",
-    element: <PaymentPage />,
+    lazy: loadPaymentPage,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },

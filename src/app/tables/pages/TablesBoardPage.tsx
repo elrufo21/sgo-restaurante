@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import {
   Armchair,
   Minus,
@@ -7,13 +8,12 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  X,
 } from "lucide-react";
-import { PDFViewer, pdf } from "@react-pdf/renderer";
 import { buildApiUrl } from "@/shared/config/api";
 import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
-import TicketDocument from "@/components/Ticket";
-import DispatchTicket from "@/components/DispatchTicket";
+import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { useTablesStore } from "@/app/tables/store/tables.store";
 import type {
@@ -23,6 +23,20 @@ import type {
   TablePaymentMethod,
   TableStatus,
 } from "@/app/tables/types/table";
+
+const TicketPreview = lazy(async () => {
+  const [{ PDFViewer }, { default: TicketDocument }] = await Promise.all([
+    import("@react-pdf/renderer"),
+    import("@/components/Ticket"),
+  ]);
+  return {
+    default: (props: ComponentProps<typeof TicketDocument>) => (
+      <PDFViewer style={{ width: "100%", height: "100%" }} showToolbar>
+        <TicketDocument {...props} />
+      </PDFViewer>
+    ),
+  };
+});
 
 type StatusFilter = "TODAS" | TableStatus;
 type SortMode = "FLUJO" | "CODIGO" | "ZONA" | "PEDIDO";
@@ -408,6 +422,7 @@ type MenuCatalogItem = {
   category: string;
   name: string;
   price: number;
+  cost?: number;
 };
 
 const DEFAULT_MENU_PRODUCTS: MenuCatalogItem[] = [
@@ -516,6 +531,7 @@ type CatalogProductApi = {
   idProducto?: number | string;
   productoNombre?: string;
   productoVenta?: number | string;
+  productoCosto?: number | string;
   productoUM?: string;
 };
 
@@ -807,6 +823,7 @@ const parseMenuCatalog = (payload: unknown): MenuCatalogItem[] => {
           category,
           name,
           price: Math.max(0, toDecimal(product?.productoVenta)),
+          cost: product?.productoCosto == null ? undefined : toDecimal(product.productoCosto),
         };
 
         products.set(normalized.id, normalized);
@@ -846,6 +863,7 @@ const parseMenuCatalog = (payload: unknown): MenuCatalogItem[] => {
     let code = columns[1] || `PRD-${productId}`;
     let name = columns[1] || `ITEM ${productId}`;
     let price = toDecimal(columns[2]);
+    let cost = columns[5] === undefined ? undefined : toDecimal(columns[5]);
     let categoryId = toPositiveInteger(columns[columns.length - 1]);
 
     // Formato del SP compartido: id|nombre|venta|cantidad|um|costo|enviarImp|idSubLinea
@@ -861,6 +879,7 @@ const parseMenuCatalog = (payload: unknown): MenuCatalogItem[] => {
       code = columns[1] || code;
       name = columns[2] || name;
       const priceCandidate = toDecimal(columns[6]);
+      cost = toDecimal(columns[7]);
       if (priceCandidate > 0) {
         price = priceCandidate;
       }
@@ -874,6 +893,7 @@ const parseMenuCatalog = (payload: unknown): MenuCatalogItem[] => {
       category,
       name,
       price: Math.max(0, price),
+      cost,
     };
 
     products.set(normalized.id, normalized);
@@ -1071,7 +1091,7 @@ const mapMesaDetalleToOrderItem = (
 ): TableOrderItem | null => {
   const detailId = toPositiveInteger(detalle.detalleId);
   const productId = toPositiveInteger(detalle.idProducto);
-  const qty = Math.max(1, toDecimal(detalle.cantidad) || 1);
+  const qty = toDecimal(detalle.cantidad) > 0 ? toDecimal(detalle.cantidad) : 1;
   const amountFromApi = toDecimal(detalle.importe);
   const priceFromApi = toDecimal(detalle.precioUnitario);
   const derivedPrice = qty > 0 ? amountFromApi / qty : 0;
@@ -1094,6 +1114,7 @@ const mapMesaDetalleToOrderItem = (
       String(detalle.enviarIMP ?? "").trim() ||
       undefined,
     price,
+    cost: detalle.productoCosto == null ? undefined : toDecimal(detalle.productoCosto),
     qty,
     amount,
   };
@@ -1129,7 +1150,12 @@ const mapMesaSelectionToTableOrder = (
   const ordenNumero = String(
     cabecera?.ordenNumero ?? selection.correlativoTicket ?? "",
   ).trim();
-  const notes = String(cabecera?.observaciones ?? "").trim();
+  const savedNotes = String(cabecera?.observaciones ?? "").trim();
+  const nameMatch = savedNotes.match(/^NOMBRE: ([^\r\n]+)(?:\r?\n|$)/i);
+  const customerName = nameMatch?.[1].trim();
+  const notes = nameMatch
+    ? savedNotes.slice(nameMatch[0].length).trim()
+    : savedNotes;
   const code =
     ordenSerie && ordenNumero
       ? `${ordenSerie}-${ordenNumero}`
@@ -1142,6 +1168,7 @@ const mapMesaSelectionToTableOrder = (
     total,
     items: items.length > 0 ? items : undefined,
     notes: notes || undefined,
+    customerName: customerName || undefined,
     backendOrderId: idOrden > 0 ? idOrden : undefined,
     serie: ordenSerie || undefined,
     numero: ordenNumero || undefined,
@@ -1280,13 +1307,17 @@ const printDispatchTicketForMozo = async ({
       return;
     }
 
+    const [{ pdf }, { default: DispatchTicket }] = await Promise.all([
+      import("@react-pdf/renderer"),
+      import("@/components/DispatchTicket"),
+    ]);
     const blob = await pdf(
       <DispatchTicket
         orderNumber={buildDispatchOrderNumber(order)}
         issuedAt={order.updatedAt}
         tableLabel={mesaLabel(table)}
         locationLabel={resolveFloorLabel(table.zone)}
-        clientName="PUBLICO GENERAL"
+        clientName={safeTrim(order.customerName) || "PUBLICO GENERAL"}
         waiterName={safeTrim(waiterName) || "USUARIO"}
         observations={safeTrim(order.notes)}
         items={dispatchItems}
@@ -1381,7 +1412,13 @@ const buildGuardarPedidoPayload = ({
     serie,
     numero,
     nroMesas,
-    observaciones: safeTrim(order.notes).toUpperCase(),
+    observaciones: [
+      safeTrim(order.customerName) && `NOMBRE: ${safeTrim(order.customerName)}`,
+      safeTrim(order.notes),
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .toUpperCase(),
     usuario: safeTrim(usuario) || "USUARIO",
     total: Number(Number(order.total || 0).toFixed(2)),
     estadoOrden: "REGISTRADO",
@@ -1494,6 +1531,7 @@ type OrderDialogContentProps = {
   initialCode: string;
   initialOrder?: TableOrder;
   onClose: () => void;
+  onVoid?: () => Promise<string | null>;
   onSave: (payload: {
     order: TableOrder;
     itemCount: number;
@@ -1507,6 +1545,7 @@ function OrderDialogContent({
   initialCode,
   initialOrder,
   onClose,
+  onVoid,
   onSave,
 }: OrderDialogContentProps) {
   const [category, setCategory] = useState("TODOS");
@@ -1515,7 +1554,7 @@ function OrderDialogContent({
     const items = initialOrder?.items ?? [];
     return items
       .map((item, index) => {
-        const qty = Math.max(1, Math.trunc(Number(item.qty) || 1));
+        const qty = Number(item.qty) > 0 ? Number(item.qty) : 1;
         const price = Number(item.price) || Number(item.amount) / qty || 0;
         const normalized: MenuCatalogItem = {
           id: item.id || `custom-${item.code || index}-${index}`,
@@ -1524,14 +1563,25 @@ function OrderDialogContent({
           category: item.category || "TODOS",
           name: item.name || `ITEM ${index + 1}`,
           price,
+          cost: catalog.find((product) => product.id === item.id)?.cost ?? item.cost,
         };
         return { item: normalized, qty };
       })
       .filter((line) => line.item.name.trim().length > 0);
   });
   const [observation, setObservation] = useState(initialOrder?.notes ?? "");
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [customerName, setCustomerName] = useState(
+    initialOrder?.customerName ?? "",
+  );
   const [isSaving, setIsSaving] = useState(false);
+  const [showVoidConfirmation, setShowVoidConfirmation] = useState(false);
+  const [voidError, setVoidError] = useState("");
+  const [isVoiding, setIsVoiding] = useState(false);
   const [mobileTab, setMobileTab] = useState<OrderMobileTab>("PRODUCTOS");
+  const hasDraft = !initialOrder &&
+    Boolean(lines.length || customerName.trim() || observation.trim());
 
   const [generatedCode] = useState(initialOrder?.code || initialCode);
 
@@ -1566,16 +1616,23 @@ function OrderDialogContent({
   );
 
   const itemCount = useMemo(
-    () => lines.reduce((sum, line) => sum + line.qty, 0),
+    () => Number(lines.reduce((sum, line) => sum + line.qty, 0).toFixed(2)),
     [lines],
   );
 
   const addItem = (item: MenuCatalogItem) => {
+    setQuantityDrafts((previous) => {
+      const next = { ...previous };
+      delete next[item.id];
+      return next;
+    });
     setLines((previous) => {
       const existing = previous.find((line) => line.item.id === item.id);
       if (existing) {
         return previous.map((line) =>
-          line.item.id === item.id ? { ...line, qty: line.qty + 1 } : line,
+          line.item.id === item.id
+            ? { ...line, qty: Number((line.qty + 1).toFixed(2)) }
+            : line,
         );
       }
       return [...previous, { item, qty: 1 }];
@@ -1583,11 +1640,16 @@ function OrderDialogContent({
   };
 
   const updateQty = (itemId: string, diff: number) => {
+    setQuantityDrafts((previous) => {
+      const next = { ...previous };
+      delete next[itemId];
+      return next;
+    });
     setLines((previous) =>
       previous
         .map((line) =>
           line.item.id === itemId
-            ? { ...line, qty: Math.max(0, line.qty + diff) }
+            ? { ...line, qty: Math.max(0, Number((line.qty + diff).toFixed(2))) }
             : line,
         )
         .filter((line) => line.qty > 0),
@@ -1595,7 +1657,10 @@ function OrderDialogContent({
   };
 
   const setLineQty = (itemId: string, value: string) => {
-    const nextQty = Math.max(1, Math.trunc(Number(value) || 1));
+    if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
+    setQuantityDrafts((previous) => ({ ...previous, [itemId]: value }));
+    const nextQty = Number(value.replace(",", "."));
+    if (!Number.isFinite(nextQty) || nextQty <= 0) return;
     setLines((previous) =>
       previous.map((line) =>
         line.item.id === itemId ? { ...line, qty: nextQty } : line,
@@ -1603,8 +1668,54 @@ function OrderDialogContent({
     );
   };
 
+  const finishLineQty = (itemId: string) => {
+    setQuantityDrafts((previous) => {
+      const next = { ...previous };
+      delete next[itemId];
+      return next;
+    });
+  };
+
   const removeLine = (itemId: string) => {
+    finishLineQty(itemId);
+    setPriceDrafts((previous) => {
+      const next = { ...previous };
+      delete next[itemId];
+      return next;
+    });
     setLines((previous) => previous.filter((line) => line.item.id !== itemId));
+  };
+
+  const getCost = (item: MenuCatalogItem) =>
+    catalog.find((product) => product.id === item.id)?.cost ?? item.cost;
+
+  const setLinePrice = (itemId: string, value: string) => {
+    if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
+    setPriceDrafts((previous) => ({ ...previous, [itemId]: value }));
+    const price = Number(value.replace(",", "."));
+    setLines((previous) => previous.map((line) =>
+      line.item.id === itemId
+        ? { ...line, item: { ...line.item, price: Number.isFinite(price) ? price : 0 } }
+        : line,
+    ));
+  };
+
+  const renderPriceInput = (line: OrderLine, group: string) => {
+    const cost = getCost(line.item);
+    const invalid = cost == null || line.item.price <= 0 || line.item.price < cost;
+    return (
+      <NavigableNumberInput
+        type="text"
+        inputMode="decimal"
+        navGroup={group}
+        value={priceDrafts[line.item.id] ?? line.item.price}
+        onChange={(value) => setLinePrice(line.item.id, value)}
+        aria-label={`Precio unitario de ${line.item.name}`}
+        aria-invalid={invalid}
+        title={cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`}
+        className={`h-9 w-20 rounded border px-1 text-right text-base outline-none lg:text-sm pointer-coarse:h-11 ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
+      />
+    );
   };
 
   const resolveLineKey = ({
@@ -1626,9 +1737,31 @@ function OrderDialogContent({
   };
 
   const handleSave = async () => {
-    if (isSaving) return;
+    if (isSaving || isVoiding) return;
     if (lines.length === 0) {
       toast.error("Agrega productos al pedido.");
+      return;
+    }
+    const invalidPrice = lines.find((line) => {
+      const cost = getCost(line.item);
+      return cost == null || line.item.price <= 0 || line.item.price < cost;
+    });
+    if (invalidPrice) {
+      const cost = getCost(invalidPrice.item);
+      toast.error(cost == null
+        ? `No se pudo verificar el costo de ${invalidPrice.item.name}.`
+        : `El precio de ${invalidPrice.item.name} debe ser mayor que cero y no menor que S/ ${cost.toFixed(2)}.`);
+      return;
+    }
+    const savedNotes = [
+      customerName.trim() && `NOMBRE: ${customerName.trim()}`,
+      observation.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .toUpperCase();
+    if (savedNotes.length > 300) {
+      toast.error("El nombre y la observación no pueden superar 300 caracteres en total.");
       return;
     }
 
@@ -1639,6 +1772,7 @@ function OrderDialogContent({
       name: line.item.name,
       category: line.item.category,
       price: line.item.price,
+      cost: getCost(line.item),
       qty: line.qty,
       amount: Number((line.item.price * line.qty).toFixed(2)),
     }));
@@ -1648,6 +1782,7 @@ function OrderDialogContent({
       total: Number(total.toFixed(2)),
       items,
       notes: observation.trim() || undefined,
+      customerName: customerName.trim() || undefined,
       backendOrderId: initialOrder?.backendOrderId,
       serie: initialOrder?.serie,
       numero: initialOrder?.numero,
@@ -1707,24 +1842,44 @@ function OrderDialogContent({
     }
   };
 
+  const handleVoid = async () => {
+    if (isSaving || isVoiding) return;
+
+    if (!onVoid) {
+      onClose();
+      return;
+    }
+
+    setIsVoiding(true);
+    setVoidError("");
+    try {
+      const error = await onVoid();
+      if (error) setVoidError(error);
+      else onClose();
+    } finally {
+      setIsVoiding(false);
+    }
+  };
+
   return (
-    <div className="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] min-h-0 flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:max-h-[720px]">
-      <div className="rounded-md bg-cyan-600 px-3 py-2 text-center text-sm font-bold text-white">
+    <div className="flex h-[calc(100dvh-1rem)] min-h-[31rem] min-w-0 flex-col gap-2 sm:h-[calc(100dvh-6rem)] lg:h-[min(720px,calc(100dvh-7rem))] lg:gap-3">
+      <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 text-center text-sm font-bold text-white">
         ORDEN DE PEDIDO
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isVoiding}
+          aria-label="Cerrar orden de pedido"
+          title="Cerrar"
+          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-white hover:bg-cyan-700 focus-visible:outline-2 focus-visible:outline-white"
+        >
+          <X size={20} />
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-xs font-semibold sm:grid-cols-4">
-        <div className="rounded-md border border-slate-300 bg-slate-50 px-2 py-2 text-slate-700">
-          Ticket: {generatedCode}
-        </div>
+      <div className="grid grid-cols-1 gap-2 text-xs font-semibold">
         <div className="rounded-md border border-slate-300 bg-slate-50 px-2 py-2 text-slate-700">
           Mesa: {mesaLabel(table)}
-        </div>
-        <div className="rounded-md bg-[#4a005f] px-2 py-2 text-white">
-          Items: {itemCount}
-        </div>
-        <div className="rounded-md bg-[#4a005f] px-2 py-2 text-white">
-          Total S/. {total.toFixed(2)}
         </div>
       </div>
 
@@ -1757,10 +1912,10 @@ function OrderDialogContent({
         </button>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 lg:grid-rows-none lg:grid-cols-[180px_minmax(0,1.1fr)_minmax(360px,0.9fr)]">
-        <aside className="hidden rounded-lg border border-orange-300 bg-[#ff8a00] p-2 lg:block">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(125px,0.32fr)_minmax(0,1fr)_minmax(395px,1.15fr)]">
+        <aside className="hidden min-h-0 min-w-0 flex-col rounded-lg border border-orange-300 bg-[#ff8a00] p-2 lg:flex">
           <p className="mb-2 text-xs font-bold text-white">Categoria</p>
-          <div className="max-h-[58vh] space-y-1 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -1779,18 +1934,16 @@ function OrderDialogContent({
         </aside>
 
         <section
-          className={`min-w-0 rounded-lg border border-orange-200 bg-[#ff8a00] p-2 lg:hidden ${
-            mobileTab === "PRODUCTOS" ? "block" : "hidden"
+          className={`min-h-0 min-w-0 flex-col gap-2 rounded-lg border border-slate-300 bg-white p-2 sm:p-3 lg:flex ${
+            mobileTab === "PRODUCTOS" ? "flex" : "hidden"
           }`}
         >
-          <label className="block">
-            <span className="mb-2 block text-xs font-bold text-white">
-              Categoria
-            </span>
+          <label className="flex shrink-0 items-center gap-2 lg:hidden">
+            <span className="text-xs font-bold text-slate-700">Categoría</span>
             <select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="h-11 w-full rounded-md border border-orange-200 bg-white px-3 text-sm font-bold text-[#ff8a00] outline-none ring-white/30 focus:border-white focus:ring-2"
+              className="h-11 min-w-0 flex-1 rounded-md border border-orange-300 bg-white px-3 text-base font-semibold text-slate-800 focus:border-orange-500"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -1799,20 +1952,13 @@ function OrderDialogContent({
               ))}
             </select>
           </label>
-        </section>
-
-        <section
-          className={`min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-slate-300 bg-white p-2 sm:p-3 lg:flex ${
-            mobileTab === "PRODUCTOS" ? "flex" : "hidden"
-          }`}
-        >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <input
               type="text"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar descripcion o codigo"
-              className="h-11 min-w-0 rounded-md border border-slate-300 px-3 text-sm outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2"
+              className="h-11 min-w-0 rounded-md border border-slate-300 px-3 text-base outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 lg:text-sm"
             />
             <div className="inline-flex h-11 items-center rounded-md border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700">
               {filteredProducts.length}
@@ -1888,7 +2034,7 @@ function OrderDialogContent({
                           onClick={() => addItem(product)}
                           aria-label={`Agregar ${product.name}`}
                           title="Agregar"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          className="inline-flex size-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 pointer-coarse:size-11"
                         >
                           <Plus size={16} />
                         </button>
@@ -1921,16 +2067,25 @@ function OrderDialogContent({
         </section>
 
         <section
-          className={`row-span-2 min-h-0 min-w-0 flex-col gap-2 rounded-lg border border-slate-300 bg-white p-2 sm:p-3 lg:row-span-1 lg:flex ${
+          className={`min-h-0 min-w-0 flex-col gap-2 rounded-lg border border-slate-300 bg-white p-2 sm:p-3 lg:flex ${
             mobileTab === "CARRITO" ? "flex" : "hidden"
           }`}
         >
+          <input
+            type="text"
+            value={customerName}
+            onChange={(event) => setCustomerName(event.target.value)}
+            placeholder="Nombre"
+            aria-label="Nombre"
+            maxLength={200}
+            className="w-full shrink-0 rounded-md border border-slate-300 px-3 py-2 text-base outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 lg:text-sm"
+          />
           <textarea
             value={observation}
             onChange={(event) => setObservation(event.target.value)}
             placeholder="Observacion"
             rows={2}
-            className="w-full resize-none rounded-md border border-slate-300 px-3 py-2 text-sm outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2"
+            className="w-full shrink-0 resize-none rounded-md border border-slate-300 px-3 py-2 text-base outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 lg:text-sm"
           />
 
           <div className="min-h-0 flex-1 sm:hidden">
@@ -1974,14 +2129,13 @@ function OrderDialogContent({
                       >
                         <Minus size={16} />
                       </button>
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={line.qty}
-                        onChange={(event) =>
-                          setLineQty(line.item.id, event.target.value)
-                        }
+                      <NavigableNumberInput
+                        type="text"
+                        navGroup="order-quantity-mobile"
+                        inputMode="decimal"
+                        value={quantityDrafts[line.item.id] ?? line.qty}
+                        onChange={(value) => setLineQty(line.item.id, value)}
+                        onBlur={() => finishLineQty(line.item.id)}
                         aria-label={`Cantidad de ${line.item.name}`}
                         className="h-9 w-14 rounded border border-slate-300 bg-white text-center text-sm font-bold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
@@ -1995,18 +2149,23 @@ function OrderDialogContent({
                         <Plus size={16} />
                       </button>
                     </div>
+                    <label className="mt-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+                      Precio unitario
+                      {renderPriceInput(line, "order-price-mobile")}
+                    </label>
                   </article>
                 ))
               )}
             </div>
           </div>
 
-          <div className="hidden min-h-0 flex-1 overflow-y-auto rounded-md border border-slate-300 sm:block lg:max-h-56">
+          <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border border-slate-300 sm:block">
             <table className="min-w-full text-xs">
               <thead className="sticky top-0 bg-slate-100">
                 <tr>
                   <th className="px-2 py-2 text-left">Descripcion</th>
                   <th className="px-2 py-2 text-right">Cant</th>
+                  <th className="px-2 py-2 text-right">Precio unit.</th>
                   <th className="px-2 py-2 text-right">Importe</th>
                   <th className="px-2 py-2 text-right">Accion</th>
                 </tr>
@@ -2015,7 +2174,7 @@ function OrderDialogContent({
                 {lines.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-2 py-6 text-center font-semibold text-slate-400"
                     >
                       Sin productos
@@ -2037,18 +2196,17 @@ function OrderDialogContent({
                             onClick={() => updateQty(line.item.id, -1)}
                             aria-label={`Restar ${line.item.name}`}
                             title="Restar"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100"
+                            className="inline-flex size-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
                           >
                             <Minus size={14} />
                           </button>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            value={line.qty}
-                            onChange={(event) =>
-                              setLineQty(line.item.id, event.target.value)
-                            }
+                          <NavigableNumberInput
+                            type="text"
+                            navGroup="order-quantity-desktop"
+                            inputMode="decimal"
+                            value={quantityDrafts[line.item.id] ?? line.qty}
+                            onChange={(value) => setLineQty(line.item.id, value)}
+                            onBlur={() => finishLineQty(line.item.id)}
                             aria-label={`Cantidad de ${line.item.name}`}
                             className="h-7 w-12 rounded border border-slate-300 bg-white text-center font-semibold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
@@ -2057,11 +2215,14 @@ function OrderDialogContent({
                             onClick={() => updateQty(line.item.id, 1)}
                             aria-label={`Sumar ${line.item.name}`}
                             title="Sumar"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100"
+                            className="inline-flex size-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
                           >
                             <Plus size={14} />
                           </button>
                         </div>
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        {renderPriceInput(line, "order-price-desktop")}
                       </td>
                       <td className="px-2 py-2 text-right">
                         {(line.item.price * line.qty).toFixed(2)}
@@ -2084,22 +2245,28 @@ function OrderDialogContent({
             </table>
           </div>
 
-          <div className="sticky bottom-0 grid grid-cols-3 gap-2 border-t border-slate-200 bg-white/95 pt-2 lg:static lg:border-t-0 lg:bg-transparent">
+          <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-slate-200 pt-2">
             <button
               type="button"
               onClick={() => {
                 void handleSave();
               }}
-              disabled={isSaving}
+              disabled={isSaving || isVoiding}
               className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white hover:bg-[#e97d00] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               {isSaving ? "Guardando..." : "Guardar"}
             </button>
             <button
               type="button"
+              disabled={isSaving || isVoiding}
               onClick={() => {
                 setLines([]);
+                setQuantityDrafts({});
+                setPriceDrafts({});
                 setObservation("");
+                setCustomerName("");
+                setSearch("");
+                setCategory("TODOS");
               }}
               className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
             >
@@ -2107,14 +2274,79 @@ function OrderDialogContent({
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              onClick={() => {
+                setVoidError("");
+                setShowVoidConfirmation(true);
+              }}
+              disabled={isSaving || isVoiding || (!onVoid && !hasDraft)}
+              className="inline-flex h-11 items-center justify-center rounded-md border border-red-300 bg-red-50 px-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
-              Salir
+              {isVoiding ? "Anulando…" : "Anular"}
             </button>
+          </div>
+          <div className="grid shrink-0 grid-cols-2 gap-2" aria-live="polite">
+            <div className="rounded-md bg-[#4a005f] px-3 py-3 text-white">
+              <p className="text-xs font-semibold uppercase">Ítems</p>
+              <p className="text-xl font-bold">{itemCount}</p>
+            </div>
+            <div className="rounded-md bg-[#4a005f] px-3 py-3 text-right text-white">
+              <p className="text-xs font-semibold uppercase">Total</p>
+              <p className="text-xl font-bold">S/ {total.toFixed(2)}</p>
+            </div>
           </div>
         </section>
       </div>
+      <Dialog
+        open={showVoidConfirmation}
+        onClose={() => {
+          if (!isVoiding) setShowVoidConfirmation(false);
+        }}
+        disableEscapeKeyDown={isVoiding}
+        aria-labelledby="void-order-title"
+        aria-describedby="void-order-description"
+        maxWidth="xs"
+        fullWidth
+        slotProps={{
+          paper: { sx: { m: 2, width: "calc(100% - 32px)", borderRadius: 3 } },
+        }}
+      >
+        <DialogTitle id="void-order-title" sx={{ pb: 1, fontWeight: 700 }}>
+          {onVoid ? "¿Anular pedido?" : "¿Descartar borrador?"}
+        </DialogTitle>
+        <DialogContent>
+          <p id="void-order-description" className="text-sm leading-relaxed text-slate-600">
+            {onVoid
+              ? `El pedido de ${mesaLabel(table)} quedará anulado.`
+              : "Se perderán los cambios de este pedido sin guardar."}
+          </p>
+          {voidError && (
+            <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+              {voidError}
+            </p>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pt: 0, pb: 2.5, gap: 1 }}>
+          <Button
+            autoFocus
+            variant="outlined"
+            color="inherit"
+            disabled={isVoiding}
+            onClick={() => setShowVoidConfirmation(false)}
+            sx={{ flex: 1, minHeight: 44, textTransform: "none" }}
+          >
+            Volver
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={isVoiding}
+            onClick={() => void handleVoid()}
+            sx={{ flex: 1, minHeight: 44, textTransform: "none" }}
+          >
+            {isVoiding ? "Anulando…" : onVoid ? "Anular pedido" : "Descartar"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }
@@ -2352,9 +2584,9 @@ function TicketDialogContent({
         precio:
           Number(item.price) ||
           Number(item.amount) /
-            Math.max(1, Math.trunc(Number(item.qty) || 1)) ||
+            (Number(item.qty) > 0 ? Number(item.qty) : 1) ||
           0,
-        cantidad: Math.max(1, Math.trunc(Number(item.qty) || 1)),
+        cantidad: Number(item.qty) > 0 ? Number(item.qty) : 1,
       };
     });
 
@@ -2418,14 +2650,10 @@ function TicketDialogContent({
                 Vista PDF deshabilitada en celular.
               </div>
             ) : (
-              <div className="h-[60vh] min-h-[420px]">
-                <PDFViewer
-                  key={previewKey}
-                  style={{ width: "100%", height: "100%" }}
-                  showToolbar={true}
-                >
-                  <TicketDocument {...ticketPreviewProps} />
-                </PDFViewer>
+              <div className="h-[min(60dvh,38rem)]">
+                <Suspense fallback={<p role="status" className="p-3">Cargando ticket…</p>}>
+                  <TicketPreview key={previewKey} {...ticketPreviewProps} />
+                </Suspense>
               </div>
             )}
           </div>
@@ -2674,6 +2902,7 @@ export default function TablesBoardPage() {
     const mesaNamesById = new Map<number, string>(
       tables.map((item) => [item.id, mesaLabel(item)]),
     );
+    const idOrden = toPositiveInteger(initialOrder?.backendOrderId);
 
     openDialog({
       content: (
@@ -2683,6 +2912,26 @@ export default function TablesBoardPage() {
           initialCode={generatedCode}
           initialOrder={initialOrder}
           onClose={closeDialog}
+          onVoid={idOrden ? async () => {
+            const response = await apiRequest<unknown>({
+              url: buildApiUrl(`/Mesa/pedido/${idOrden}/estado`),
+              method: "PUT",
+              data: { estado: "ANULADO" },
+              fallback: null,
+            });
+            const result = unwrapApiPayload(response);
+            if (!isRecord(result) || !toBooleanFlag(result.ok)) {
+              const message = isAxiosLikeError(response)
+                ? parseApiErrorMessage((response as { response?: { data?: unknown } }).response?.data)
+                : "";
+              return message || "No se pudo anular el pedido.";
+            }
+
+            clearOrder(table.id);
+            await fetchTables({ page: 1, pageSize: 100 });
+            toast.success("Pedido anulado.");
+            return null;
+          } : undefined}
           onSave={async ({ order, itemCount, dispatchItems }) => {
             const waiterForTicket = resolveSessionUsername();
             const payload = buildGuardarPedidoPayload({
@@ -3204,8 +3453,8 @@ export default function TablesBoardPage() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_130px_150px_150px]">
-          <label className="relative col-span-2 md:col-span-1">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_minmax(0,10rem)]">
+          <label className="relative col-span-2 min-w-0 md:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"

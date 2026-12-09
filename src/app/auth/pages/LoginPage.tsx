@@ -77,7 +77,7 @@ export function LoginPage() {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         px: 2,
         py: 3,
         display: "flex",
@@ -118,7 +118,7 @@ export function LoginPage() {
           gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
         }}
       >
-        <Box sx={{ position: "relative", minHeight: { xs: 210, md: 420 } }}>
+        <Box sx={{ position: "relative", minHeight: { xs: "clamp(96px, 24dvh, 210px)", md: 420 } }}>
           <Box
             component="img"
             src="/logo.png"

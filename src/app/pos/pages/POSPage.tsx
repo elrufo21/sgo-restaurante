@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
 import { useForm } from "react-hook-form";
 import {
-  CreditCard,
-  Minus,
-  Plus,
   RefreshCw,
   RotateCcw,
   ShoppingCart,
   Trash2,
 } from "lucide-react";
 import DataTable from "@/components/DataTable";
+import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
+import SearchInput from "@/components/inputs/SearchInput";
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormAutocomplete } from "@/components/forms/HookFormAutocomplete";
 import { HookFormInput } from "@/components/forms/HookFormInput";
@@ -124,7 +123,6 @@ type PosPaymentDraft = {
 };
 
 type PosPaymentFormValues = PosPaymentDraft;
-type PosSidePanelTab = "CARRITO" | "PAGO";
 
 type PosCatalogProduct = Product & {
   catalogKey: string;
@@ -562,10 +560,62 @@ const parseProductsCatalogPayload = (payload: unknown): PosCatalogProduct[] => {
 const getCartItemKey = (item: Pick<PosCartItem, "productId" | "detalleId">) =>
   Number(item.detalleId ?? 0) || Number(item.productId ?? 0);
 
+function PosQuantityInput({ label, quantity, group, disabled, onQuantityChange }: {
+  label: string;
+  quantity: number;
+  group: string;
+  disabled: boolean;
+  onQuantityChange: (quantity: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  return (
+    <NavigableNumberInput
+      type="text"
+      inputMode="decimal"
+      navGroup={group}
+      aria-label={label}
+      disabled={disabled}
+      value={draft ?? (quantity || "")}
+      placeholder="0"
+      onChange={(value) => {
+        if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
+        setDraft(value);
+        const parsed = Number(value.replace(",", "."));
+        if (Number.isSafeInteger(Math.round(parsed * 100))) onQuantityChange(parsed);
+      }}
+      onBlur={() => setDraft(null)}
+      className="h-10 w-20 rounded-md border border-slate-300 bg-white px-2 text-right text-base font-semibold text-slate-800 outline-none focus:border-[#96312a] focus:ring-2 focus:ring-[#96312a]/20 disabled:bg-slate-50 disabled:text-slate-500"
+    />
+  );
+}
+
+function CatalogQuantity({ product, disabled }: { product: PosCatalogProduct; disabled: boolean }) {
+  const quantity = usePosStore((state) => state.items.find((item) =>
+    item.productId === product.id &&
+    (item.detalleId ?? 0) === (product.detalleId ?? 0) &&
+    normalizeText(item.unidadMedida).toLowerCase() === normalizeText(product.unidadMedida).toLowerCase(),
+  )?.cantidad ?? 0);
+  const setProductQuantity = usePosStore((state) => state.setProductQuantity);
+
+  return (
+    <PosQuantityInput
+      label={`Cantidad de ${product.nombre}`}
+      quantity={quantity}
+      group="pos-catalog-quantity"
+      disabled={disabled}
+      onQuantityChange={(value) => setProductQuantity(product, value)}
+    />
+  );
+}
+
 const POSPage = () => {
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
-  const [sidePanelTab, setSidePanelTab] =
-    useState<PosSidePanelTab>("CARRITO");
+  const [showCatalog, setShowCatalog] = useState(true);
+  const [productSearch, setProductSearch] = useState("");
+  const productSearchRef = useRef<HTMLInputElement>(null);
+  const productsPanelRef = useRef<HTMLDivElement>(null);
+  const paymentPanelRef = useRef<HTMLElement>(null);
   const [catalogProducts, setCatalogProducts] = useState<PosCatalogProduct[]>(
     [],
   );
@@ -575,7 +625,7 @@ const POSPage = () => {
   >([]);
   const [loadingMesasReadyToCharge, setLoadingMesasReadyToCharge] =
     useState(false);
-  const [, setFilteredProductsCount] = useState(0);
+  const [loadingMesaOrder, setLoadingMesaOrder] = useState(false);
   const [paymentDraft, setPaymentDraft] = useState<PosPaymentDraft>({
     docTypeCode: "03",
     paymentMethod: "EFECTIVO",
@@ -612,7 +662,6 @@ const POSPage = () => {
   const location = useLocation();
   const items = usePosStore((state) => state.items);
   const totals = usePosStore(selectTotals);
-  const addProduct = usePosStore((state) => state.addProduct);
   const updateQuantity = usePosStore((state) => state.updateQuantity);
   const removeItem = usePosStore((state) => state.removeItem);
   const setStoreItems = usePosStore((state) => state.setItems);
@@ -635,7 +684,8 @@ const POSPage = () => {
   const requiresBankSelection =
     paymentMethod === "TRANSFERENCIA" || paymentMethod === "YAPE";
   const requiresOperationNumber = paymentMethod !== "EFECTIVO";
-  const isTableOrderCartLocked = toPositiveInt(selectedMesaOrderId, 0) > 0;
+  const isTableOrderCartLocked =
+    loadingMesaOrder || toPositiveInt(selectedMesaOrderId, 0) > 0;
   const isProforma = docTypeCode === "101";
   const fiscalSummary = useMemo(() => {
     const totalAmount = roundCurrency(totals.total);
@@ -908,10 +958,6 @@ const POSPage = () => {
     handleCustomerOptionSelected(matchedOption);
   };
 
-  useEffect(() => {
-    setFilteredProductsCount(catalogProducts.length);
-  }, [catalogProducts.length]);
-
   const mesaSelectOptions = useMemo(
     () =>
       mesasReadyToCharge.map((mesa) => ({
@@ -988,31 +1034,15 @@ const POSPage = () => {
         },
       }),
       productColumnHelper.display({
-        id: "accion",
-        header: "",
+        id: "cantidadVenta",
+        header: "Cantidad",
         cell: ({ row }) => (
-          <button
-            type="button"
-            className="ml-auto inline-flex items-center gap-1 rounded-lg bg-slate-700 px-3 py-1 text-sm text-white transition-colors hover:bg-slate-800"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (isTableOrderCartLocked) {
-                toast.error(
-                  "El pedido de mesa no se puede modificar desde cobro.",
-                );
-                return;
-              }
-              addProduct(row.original as Product, 1);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Anadir
-          </button>
+          <CatalogQuantity product={row.original} disabled={isTableOrderCartLocked} />
         ),
         meta: { tdClassName: "text-right", align: "right" as const },
       }),
     ],
-    [addProduct, isTableOrderCartLocked],
+    [isTableOrderCartLocked],
   );
 
   const fetchProductCatalog = useCallback(async () => {
@@ -1130,94 +1160,75 @@ const POSPage = () => {
     );
   }, [editingNotaId]);
 
-  const openMesaForPayment = (mesa: MesaReadyToCharge) => {
-    const loadMesaOrder = async () => {
-      try {
-        const serieForSelection = normalizeText(mesa.ordenSerie, "0001");
-        const selectionResponse = await apiRequest<unknown>({
-          url: buildApiUrl(
-            `/Mesa/${mesa.idMesa}/seleccion?serie=${encodeURIComponent(
-              serieForSelection,
-            )}`,
-          ),
-          method: "GET",
-          fallback: null,
-        });
-
-        const selection = resolveMesaSelectionPayload(selectionResponse);
-        const cabecera = isRecord(selection?.cabecera)
-          ? (selection?.cabecera as MesaSelectionCabeceraApi)
-          : null;
-        const resolvedOrderId = toPositiveInt(
-          cabecera?.idOrden ?? selection?.codigoPedidoOrden ?? mesa.idOrden,
-          mesa.idOrden,
-        );
-        let rawItems = Array.isArray(selection?.detalles)
-          ? (selection?.detalles as NotaDetalleApi[])
-          : [];
-
-        if (!rawItems.length && resolvedOrderId > 0) {
-          const fallbackResponse = await apiRequest<unknown>({
-            url: buildApiUrl(`/Nota/${resolvedOrderId}/detalles`),
-            method: "GET",
-            config: { headers: { Accept: "text/plain" } },
-            fallback: [],
-          });
-          rawItems = parseNotaDetallesPayload(fallbackResponse);
-        }
-
-        const mappedItems = rawItems
-          .map(mapNotaDetalleToPosItem)
-          .filter((item) => Number(item.cantidad ?? 0) > 0);
-
-        if (!mappedItems.length) {
-          toast.error("La mesa no tiene pedidos para cobrar.");
-          return;
-        }
-
-        clearCart();
-        clearEditingNota();
-        setStoreItems(mappedItems);
-        setServerItemsInStore(mappedItems);
-        setEditingNotaInStore(resolvedOrderId);
-        setEditingModeInStore(true);
-        setSelectedMesaOrderId(String(resolvedOrderId));
-        toast.success(`Pedido de ${mesa.nroMesa} cargado en el carrito.`);
-      } catch (error) {
-        console.error("Error al obtener detalle de mesa para cobro", error);
-        toast.error("No se pudo cargar el pedido de la mesa.");
-      }
-    };
-
-    const loadedOrderId = toPositiveInt(editingNotaId, 0);
-    const hasDifferentOrderLoaded =
-      items.length > 0 && loadedOrderId !== toPositiveInt(mesa.idOrden, 0);
-
-    if (hasDifferentOrderLoaded) {
-      openDialog({
-        title: "Cambiar a cobro de mesa",
-        content: (
-          <p className="text-sm text-slate-700">
-            Hay un pedido cargado actualmente. Si continuas, se reemplazara por
-            el pedido de la mesa {mesa.nroMesa}.
-          </p>
+  const openMesaForPayment = async (mesa: MesaReadyToCharge) => {
+    setLoadingMesaOrder(true);
+    try {
+      const serieForSelection = normalizeText(mesa.ordenSerie, "0001");
+      const selectionResponse = await apiRequest<unknown>({
+        url: buildApiUrl(
+          `/Mesa/${mesa.idMesa}/seleccion?serie=${encodeURIComponent(
+            serieForSelection,
+          )}`,
         ),
-        confirmText: "Continuar",
-        cancelText: "Cancelar",
-        onConfirm: () => {
-          void loadMesaOrder();
-        },
+        method: "GET",
+        fallback: null,
       });
-      return;
-    }
 
-    void loadMesaOrder();
+      const selection = resolveMesaSelectionPayload(selectionResponse);
+      const cabecera = isRecord(selection?.cabecera)
+        ? (selection?.cabecera as MesaSelectionCabeceraApi)
+        : null;
+      const resolvedOrderId = toPositiveInt(
+        cabecera?.idOrden ?? selection?.codigoPedidoOrden ?? mesa.idOrden,
+        mesa.idOrden,
+      );
+      let rawItems = Array.isArray(selection?.detalles)
+        ? (selection?.detalles as NotaDetalleApi[])
+        : [];
+
+      if (!rawItems.length && resolvedOrderId > 0) {
+        const fallbackResponse = await apiRequest<unknown>({
+          url: buildApiUrl(`/Nota/${resolvedOrderId}/detalles`),
+          method: "GET",
+          config: { headers: { Accept: "text/plain" } },
+          fallback: [],
+        });
+        rawItems = parseNotaDetallesPayload(fallbackResponse);
+      }
+
+      const mappedItems = rawItems
+        .map(mapNotaDetalleToPosItem)
+        .filter((item) => Number(item.cantidad ?? 0) > 0);
+
+      if (!mappedItems.length) {
+        toast.error("La mesa no tiene pedidos para cobrar.");
+        return;
+      }
+
+      clearCart();
+      clearEditingNota();
+      setStoreItems(mappedItems);
+      setServerItemsInStore(mappedItems);
+      setEditingNotaInStore(resolvedOrderId);
+      setEditingModeInStore(true);
+      setSelectedMesaOrderId(String(resolvedOrderId));
+      setProductSearch("");
+      setShowCatalog(false);
+    } catch (error) {
+      console.error("Error al obtener detalle de mesa para cobro", error);
+      toast.error("No se pudo cargar el pedido de la mesa.");
+    } finally {
+      setLoadingMesaOrder(false);
+    }
   };
 
   const handleMesaOrderSelect = (orderIdValue: string) => {
-    setSelectedMesaOrderId(orderIdValue);
+    if (loadingMesaOrder) return;
     const resolvedOrderId = toPositiveInt(orderIdValue, 0);
     if (!resolvedOrderId) {
+      setSelectedMesaOrderId("");
+      setProductSearch("");
+      setShowCatalog(true);
       clearCart();
       clearEditingNota();
       setEditingNotaInStore(null);
@@ -1237,7 +1248,7 @@ const POSPage = () => {
       return;
     }
 
-    openMesaForPayment(mesa);
+    void openMesaForPayment(mesa);
   };
 
   const validatePaymentDraft = () => {
@@ -1282,32 +1293,33 @@ const POSPage = () => {
     return true;
   };
 
-  const handleIncreaseQuantity = (item: PosCartItem) => {
-    if (isTableOrderCartLocked) {
-      toast.error("El pedido de mesa no se puede modificar desde cobro.");
-      return;
-    }
-    const key = getCartItemKey(item);
-    const current = Number(item.cantidad ?? 0);
-    const nextQuantity = Number.isFinite(current) ? current + 1 : 1;
-    updateQuantity(key, nextQuantity);
+  const showCart = () => {
+    setProductSearch("");
+    setShowCatalog(false);
+    productSearchRef.current?.focus({ preventScroll: true });
   };
 
-  const handleDecreaseQuantity = (item: PosCartItem) => {
-    if (isTableOrderCartLocked) {
-      toast.error("El pedido de mesa no se puede modificar desde cobro.");
-      return;
-    }
-    const key = getCartItemKey(item);
-    const current = Number(item.cantidad ?? 0);
-    if (!Number.isFinite(current) || current <= 1) {
-      removeItem(key);
-      return;
-    }
-    updateQuantity(key, current - 1);
+  const handleProductsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if ((event.target as HTMLElement).closest("select")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showCart();
+  };
+
+  const handleProductSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" && event.key !== "ArrowDown") return;
+    const group = showCatalog ? "pos-catalog-quantity" : "pos-cart-quantity";
+    const firstInput = Array.from(
+      productsPanelRef.current?.querySelectorAll<HTMLInputElement>(`[data-nav-group="${group}"]`) ?? [],
+    ).find((input) => !input.disabled && input.getClientRects().length > 0);
+    if (!firstInput) return;
+    event.preventDefault();
+    firstInput.focus();
   };
 
   const goToPayment = () => {
+    if (loadingMesaOrder) return;
     if (!items.length) {
       toast.error("Agrega productos al carrito.");
       return;
@@ -1321,7 +1333,8 @@ const POSPage = () => {
       return;
     }
     if (!validatePaymentDraft()) {
-      setSidePanelTab("PAGO");
+      paymentPanelRef.current?.focus();
+      paymentPanelRef.current?.scrollIntoView({ block: "nearest" });
       return;
     }
 
@@ -1380,14 +1393,6 @@ const POSPage = () => {
     });
   };
 
-  const handleCatalogProductClick = (row: Product) => {
-    if (isTableOrderCartLocked) {
-      toast.error("El pedido de mesa no se puede modificar desde cobro.");
-      return;
-    }
-    addProduct(row, 1);
-  };
-
   const handleRemoveCartItem = (key: number) => {
     if (isTableOrderCartLocked) {
       toast.error("El pedido de mesa no se puede eliminar desde cobro.");
@@ -1399,103 +1404,87 @@ const POSPage = () => {
   return (
     <div className="space-y-6">
       <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <div className="xl:col-span-2">
-            <DataTable
-              data={catalogProducts}
-              columns={productColumns}
-              filterKeys={["codigo", "nombre", "unidadMedida"]}
-              onRowClick={(row) => handleCatalogProductClick(row as Product)}
-              searchPlaceholder="Buscar por codigo o nombre"
-              searchContainerClassName="w-full lg:w-[16rem] xl:w-[18rem]"
-              isLoading={loadingProducts}
-              initialPageSize={20}
-              pageSizeOptions={[10, 20, 50, 100]}
-              emptyMessage="No se encontraron productos activos."
-              toolbarAction={
-                <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center">
-                  <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-600 md:flex-row md:items-center">
-                    <select
-                      value={selectedMesaOrderId}
-                      onChange={(event) =>
-                        handleMesaOrderSelect(event.target.value)
-                      }
-                      disabled={loadingMesasReadyToCharge}
-                      className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none ring-amber-200 transition focus:border-amber-500 focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 md:w-[220px]"
-                    >
-                      <option value="">
-                        {loadingMesasReadyToCharge
-                          ? "Cargando mesas..."
-                          : "Nuevo (para llevar)"}
-                      </option>
-                      {mesaSelectOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60"
-                    onClick={async () => {
-                      await fetchMesasReadyToCharge(false);
-                      await fetchProductCatalog();
-                    }}
-                    disabled={loadingMesasReadyToCharge}
-                  >
-                    <RefreshCw
-                      className={`h-4 w-4 ${loadingMesasReadyToCharge ? "animate-spin" : ""}`}
-                    />
-                    Actualizar datos
-                  </button>
-                </div>
-              }
-              onFilteredDataChange={(rows) =>
-                setFilteredProductsCount(rows.length)
-              }
-            />
-          </div>
-
-          <aside className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="mb-3 grid grid-cols-2 rounded-lg border border-slate-200 bg-white p-1">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
+          <div ref={productsPanelRef} onKeyDown={handleProductsKeyDown} className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchInput
+                ref={productSearchRef}
+                autoFocus
+                aria-label="Buscar producto por código o nombre"
+                placeholder="Buscar por código o nombre"
+                className="w-full sm:w-auto sm:min-w-48 sm:flex-1"
+                value={productSearch}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setProductSearch(value);
+                  setShowCatalog(Boolean(value.trim()));
+                }}
+                onKeyDown={handleProductSearchKeyDown}
+                onClear={showCart}
+              />
+              <select
+                aria-label="Mesa para cobrar"
+                value={selectedMesaOrderId}
+                onChange={(event) => handleMesaOrderSelect(event.target.value)}
+                disabled={loadingMesasReadyToCharge || loadingMesaOrder}
+                className="h-11 min-w-0 max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 disabled:bg-slate-100 sm:flex-none"
+              >
+                <option value="">
+                  {loadingMesasReadyToCharge ? "Cargando mesas..." : "Nuevo (para llevar)"}
+                </option>
+                {mesaSelectOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
               <button
                 type="button"
-                className={`inline-flex h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
-                  sidePanelTab === "CARRITO"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-                onClick={() => setSidePanelTab("CARRITO")}
-                aria-pressed={sidePanelTab === "CARRITO"}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                onClick={async () => {
+                  await fetchMesasReadyToCharge(false);
+                  await fetchProductCatalog();
+                }}
+                disabled={loadingMesasReadyToCharge}
               >
-                <ShoppingCart className="h-4 w-4" />
-                Carrito
+                <RefreshCw size={16} />
+                Actualizar datos
               </button>
               <button
                 type="button"
-                className={`inline-flex h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
-                  sidePanelTab === "PAGO"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-                onClick={() => setSidePanelTab("PAGO")}
-                aria-pressed={sidePanelTab === "PAGO"}
+                className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  if (showCatalog) showCart();
+                  else {
+                    setShowCatalog(true);
+                    productSearchRef.current?.focus();
+                  }
+                }}
               >
-                <CreditCard className="h-4 w-4" />
-                Pago
+                {showCatalog ? `Ver carrito (${items.length})` : "Ver productos"}
               </button>
             </div>
-
-            {sidePanelTab === "CARRITO" ? (
-              <div>
+            {showCatalog ? (
+              <div className="max-h-[58dvh] overflow-y-auto md:max-h-none md:overflow-visible">
+              <DataTable
+                data={catalogProducts}
+                columns={productColumns}
+                filterKeys={["codigo", "nombre", "unidadMedida"]}
+                showSearch={false}
+                globalFilterValue={productSearch}
+                isLoading={loadingProducts}
+                initialPageSize={20}
+                pageSizeOptions={[10, 20, 50, 100]}
+                emptyMessage="No se encontraron productos."
+              />
+              </div>
+            ) : (
+              <section aria-label="Carrito" className="rounded-xl border border-slate-200 bg-white p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-800">
                       Carrito
                     </h3>
                     <p className="text-xs text-slate-500">
-                      {items.length} item(s) cargado(s)
+                      {items.length} productos
                     </p>
                   </div>
                   <button
@@ -1514,7 +1503,7 @@ const POSPage = () => {
                   </button>
                 </div>
 
-                <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
+                <div className="max-h-[min(56dvh,520px)] space-y-2 overflow-y-auto pr-1">
                   {!items.length ? (
                     <div className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-600">
                       No hay productos en el carrito.
@@ -1555,37 +1544,13 @@ const POSPage = () => {
                           </div>
 
                           <div className="mt-2 flex items-center justify-between gap-2">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                className="rounded-md border border-slate-300 bg-white p-1 text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                                onClick={() => handleDecreaseQuantity(item)}
-                                disabled={isTableOrderCartLocked}
-                                title={
-                                  isTableOrderCartLocked
-                                    ? "El pedido de mesa no se puede modificar desde cobro"
-                                    : "Restar"
-                                }
-                              >
-                                <Minus className="h-3.5 w-3.5" />
-                              </button>
-                              <span className="min-w-8 text-center text-sm font-semibold text-slate-800">
-                                {Number(item.cantidad ?? 0)}
-                              </span>
-                              <button
-                                type="button"
-                                className="rounded-md border border-slate-300 bg-white p-1 text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                                onClick={() => handleIncreaseQuantity(item)}
-                                disabled={isTableOrderCartLocked}
-                                title={
-                                  isTableOrderCartLocked
-                                    ? "El pedido de mesa no se puede modificar desde cobro"
-                                    : "Sumar"
-                                }
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                            <PosQuantityInput
+                              label={`Cantidad de ${item.nombre}`}
+                              quantity={item.cantidad}
+                              group="pos-cart-quantity"
+                              disabled={isTableOrderCartLocked}
+                              onQuantityChange={(value) => updateQuantity(key, value)}
+                            />
                             <div className="text-right">
                               <p className="text-[11px] text-slate-500">
                                 Subtotal
@@ -1600,12 +1565,13 @@ const POSPage = () => {
                     })
                   )}
                 </div>
-              </div>
-            ) : (
+              </section>
+            )}
+          </div>
+
+          <aside ref={paymentPanelRef} tabIndex={-1} aria-label="Pago" className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <h2 className="mb-3 text-base font-semibold text-slate-800">Pago</h2>
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Datos para pago
-                </p>
                 <HookForm
                   methods={paymentFormMethods}
                   onSubmit={() => undefined}
@@ -1757,25 +1723,20 @@ const POSPage = () => {
                   </div>
                 </div>
               </div>
-            )}
 
             <div className="mt-3 border-t border-slate-200 pt-3">
               <div className="flex items-center justify-between text-sm text-slate-700">
                 <span>Items</span>
                 <span>{totals.itemCount}</span>
               </div>
-              <div className="mt-1 flex items-center justify-between text-base font-semibold text-slate-900">
-                <span>Total</span>
-                <span>S/ {formatMoney(totals.total)}</span>
-              </div>
               <button
                 type="button"
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
                 onClick={goToPayment}
-                disabled={!items.length}
+                disabled={!items.length || loadingMesaOrder}
               >
                 <ShoppingCart className="h-4 w-4" />
-                Confirmar venta
+                {loadingMesaOrder ? "Cargando pedido…" : "Confirmar venta"}
               </button>
             </div>
           </aside>

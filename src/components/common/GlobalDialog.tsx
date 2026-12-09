@@ -146,10 +146,17 @@ export function GlobalDialog() {
           )}
         </DialogTitle>
       ) : null}
-      <DialogContent dividers sx={isMobile ? { p: 2 } : undefined}>
+      <DialogContent
+        dividers
+        sx={{
+          minWidth: 0,
+          overscrollBehavior: "contain",
+          p: isMobile ? (mobileFullScreen ? 1 : 2) : { sm: 2, md: 3 },
+        }}
+      >
         {content}
       </DialogContent>
-      {!showTitleActionsOnMobile ? (
+      {!showTitleActionsOnMobile && (!hideCancelButton || onConfirm) ? (
         <DialogActions
         sx={
           isMobile

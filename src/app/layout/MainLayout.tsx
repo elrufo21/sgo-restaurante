@@ -27,6 +27,8 @@ export default function MainLayout() {
   const [open, setOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const openMenuRef = useRef<HTMLButtonElement>(null);
+  const closeMenuRef = useRef<HTMLButtonElement>(null);
   const userMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState(""); // 🔍 buscador
   const { pathname } = useLocation();
@@ -383,17 +385,22 @@ export default function MainLayout() {
 
   useEffect(() => {
     if (!mobileOpen || typeof document === "undefined") return;
-    const originalOverflow = document.body.style.overflow;
+    closeMenuRef.current?.focus();
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileOpen(false);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileOpen(false);
       }
     };
-    document.body.style.overflow = "hidden";
+    desktop.addEventListener("change", closeOnDesktop);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = originalOverflow;
+      desktop.removeEventListener("change", closeOnDesktop);
       document.removeEventListener("keydown", onKeyDown);
+      openMenuRef.current?.focus();
     };
   }, [mobileOpen]);
 
@@ -482,7 +489,7 @@ export default function MainLayout() {
   return (
     <div className="flex h-dvh min-h-0 overflow-hidden bg-slate-100">
       <aside
-        className={`hidden md:flex shrink-0 flex-col bg-[#1f2b30] shadow-xl transition-all duration-300 ${
+        className={`hidden shrink-0 flex-col bg-[#1f2b30] shadow-xl transition-all duration-300 lg:flex ${
           open
             ? "w-[var(--app-shell-sidebar-open)]"
             : "w-[var(--app-shell-sidebar-collapsed)]"
@@ -498,6 +505,9 @@ export default function MainLayout() {
           </h1>
 
           <button
+            type="button"
+            aria-label={open ? "Contraer menú" : "Expandir menú"}
+            aria-expanded={open}
             onClick={() => setOpen(!open)}
             className={`ml-auto rounded-md p-2 text-white transition-colors hover:bg-slate-700 ${
               !open ? "absolute right-2 top-1/2 -translate-y-1/2" : ""
@@ -534,21 +544,26 @@ export default function MainLayout() {
 
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#222d32]/55 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-[#222d32]/55 backdrop-blur-[1px] lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-full w-[var(--app-shell-sidebar-open)] flex-col bg-[#1f2b30] text-white shadow-xl transition-transform duration-300 md:hidden ${
+        id="mobile-navigation"
+        inert={!mobileOpen}
+        className={`fixed left-0 top-0 z-50 flex h-dvh w-72 max-w-[88vw] flex-col bg-[#1f2b30] text-white shadow-xl transition-transform duration-300 lg:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-slate-700/70 px-4 py-3">
           <h1 className="text-base font-semibold text-white">SGO VENTAS</h1>
           <button
+            type="button"
+            aria-label="Cerrar menú"
+            ref={closeMenuRef}
             onClick={() => setMobileOpen(false)}
-            className="rounded-md p-2 transition-colors hover:bg-slate-700"
+            className="grid size-11 place-items-center rounded-md transition-colors hover:bg-slate-700"
           >
             <X size={20} />
           </button>
@@ -572,12 +587,17 @@ export default function MainLayout() {
         </nav>
       </aside>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <header className="h-[var(--app-shell-header-h)] bg-[#96312a] px-2 text-white shadow sm:px-4 lg:px-5 xl:px-6">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileOpen}>
+        <header className="h-[var(--app-shell-header-h)] shrink-0 bg-[#96312a] px-2 text-white shadow sm:px-4 lg:px-5 xl:px-6">
           <div className="mx-auto flex h-full w-full max-w-[var(--app-shell-content-max)] items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button
-                className="rounded-md p-2 transition-colors hover:bg-slate-500 md:hidden"
+                type="button"
+                aria-label="Abrir menú"
+                ref={openMenuRef}
+                aria-expanded={mobileOpen}
+                aria-controls="mobile-navigation"
+                className="grid size-11 shrink-0 place-items-center rounded-md transition-colors hover:bg-slate-500 lg:hidden"
                 onClick={() => setMobileOpen(true)}
               >
                 <Menu size={20} />
@@ -593,12 +613,13 @@ export default function MainLayout() {
                 className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-2 py-1.5 shadow-sm backdrop-blur-sm transition-colors hover:bg-white/20 sm:gap-3 sm:px-3 sm:py-2"
                 aria-expanded={userMenuOpen}
                 aria-haspopup="menu"
+                aria-label="Menú de usuario"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-900 sm:h-9 sm:w-9">
                   {userInitial}
                 </div>
                 <div className="hidden min-w-0 sm:flex flex-col text-left leading-tight text-white">
-                  <span className="text-sm font-semibold">
+                  <span className="max-w-40 truncate text-sm font-semibold xl:max-w-64">
                     {user?.displayName ?? user?.username ?? "Usuario"}
                   </span>
                   <span className="text-[11px] text-slate-200">
@@ -626,7 +647,7 @@ export default function MainLayout() {
           </div>
         </header>
 
-        <main className="app-main-scroll flex-1 overflow-y-auto bg-slate-100 px-[var(--app-shell-main-px)] py-[var(--app-shell-main-py)] min-h-0">
+        <main className="app-main-scroll min-h-0 min-w-0 flex-1 overflow-auto bg-slate-100 px-[var(--app-shell-main-px)] py-[var(--app-shell-main-py)]">
           <div className="mx-auto w-full max-w-[var(--app-shell-content-max)]">
             <Outlet />
           </div>

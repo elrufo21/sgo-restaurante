@@ -267,7 +267,7 @@ const normalizePayment = (
 const normalizeOrder = (payload: TableOrder): TableOrder => {
   const normalizedItems = (payload.items ?? [])
     .map((item) => {
-      const qty = Math.max(1, Math.trunc(Number(item.qty) || 1));
+      const qty = Number(item.qty) > 0 ? Number(item.qty) : 1;
       const price = Number(item.price) || 0;
       return {
         id: String(item.id ?? ""),
@@ -275,6 +275,7 @@ const normalizeOrder = (payload: TableOrder): TableOrder => {
         name: String(item.name ?? "").trim(),
         category: item.category ? String(item.category).trim() : undefined,
         price,
+        cost: item.cost,
         qty,
         amount: Number(item.amount) || price * qty,
       };
@@ -291,6 +292,7 @@ const normalizeOrder = (payload: TableOrder): TableOrder => {
     total: Number(payload.total) || 0,
     items: normalizedItems.length > 0 ? normalizedItems : undefined,
     notes: normalizeNotes(payload.notes),
+    customerName: normalizeNotes(payload.customerName),
     backendOrderId: backendOrderId > 0 ? backendOrderId : undefined,
     serie: serie || undefined,
     numero: numero || undefined,

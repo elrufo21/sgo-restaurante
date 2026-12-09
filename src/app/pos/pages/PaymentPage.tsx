@@ -3056,7 +3056,7 @@ const PaymentPage = () => {
       data-payment-items-list="true"
       className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
     >
-      <div className="sm:hidden max-h-[62vh] overflow-y-auto divide-y divide-slate-200">
+      <div className="max-h-[62dvh] divide-y divide-slate-200 overflow-y-auto lg:hidden">
         {itemsToRender.map((item) => {
           const isZeroOrNegative = (item.cantidad ?? 0) <= 0;
           const isStockNegative = Number(item.stock ?? 0) < 0;
@@ -3182,9 +3182,9 @@ const PaymentPage = () => {
         })}
       </div>
 
-      <div className="hidden sm:block max-h-[min(58vh,620px)] md:max-h-[60vh] overflow-auto">
-        <div className="min-w-[560px] lg:min-w-[640px]">
-          <div className="sticky top-0 z-10 grid grid-cols-[96px_minmax(0,1fr)_120px_130px] border-b-2 border-slate-800 bg-white px-3 py-2 text-sm font-semibold tracking-wide text-slate-800">
+      <div className="hidden max-h-[min(60dvh,620px)] overflow-auto lg:block">
+        <div className="min-w-[25rem]">
+          <div className="sticky top-0 z-10 grid grid-cols-[76px_minmax(0,1fr)_88px_88px] border-b-2 border-slate-800 bg-white px-3 py-2 text-sm font-semibold tracking-wide text-slate-800">
             <div className="text-center">Cantidad</div>
             <div>Descripción</div>
             <div className="text-right">P.Uni</div>
@@ -3200,7 +3200,7 @@ const PaymentPage = () => {
               return (
                 <div
                   key={getCartItemKey(item)}
-                  className={`grid grid-cols-[96px_minmax(0,1fr)_120px_130px] items-start px-3 py-3 ${
+                  className={`grid grid-cols-[76px_minmax(0,1fr)_88px_88px] items-start px-3 py-3 ${
                     isZeroOrNegative || isStockNegative
                       ? "bg-red-50/70"
                       : "bg-white"
@@ -3364,9 +3364,9 @@ const PaymentPage = () => {
         preventSubmitOnEnter
         className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
       >
-        <div className="fixed inset-x-0 top-[calc(var(--app-shell-header-h)+0.35rem)] z-[90] px-3 pt-2 md:hidden">
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur">
-            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="sticky top-0 z-20 md:hidden">
+          <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+            <div className="flex flex-wrap gap-2 [&>button]:min-h-11">
               {!formLocked && (
                 <button
                   type="submit"
@@ -3425,7 +3425,6 @@ const PaymentPage = () => {
             </div>
           </div>
         </div>
-        <div className="h-20 md:hidden" />
 
         <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2">
           <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
@@ -3800,7 +3799,7 @@ const PaymentPage = () => {
   );
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="@container min-w-0 space-y-4 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-gray-500">{paymentHeaderSubtitle}</p>
@@ -3855,8 +3854,8 @@ const PaymentPage = () => {
         </div>
       </div>
       {/* Layout móvil/mediano: tabs combinados + formulario */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr] lg:gap-5 min-[1405px]:hidden">
-        <section className="space-y-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 @min-[56rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @min-[56rem]:gap-5 @min-[88rem]:hidden">
+        <section className="min-w-0 space-y-4">
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex items-center gap-1 border-b border-slate-200 p-2 bg-slate-50">
               <button
@@ -3892,11 +3891,11 @@ const PaymentPage = () => {
           </div>
         </section>
 
-        <section className="space-y-4">{renderForm()}</section>
+        <section className="min-w-0 space-y-4">{renderForm()}</section>
       </div>
 
       {/* Layout grande: 3 columnas optimizadas */}
-      <div className="hidden min-[1405px]:grid grid-cols-[1.3fr_1.1fr_1fr] gap-5">
+      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1fr)] gap-5 @min-[88rem]:grid">
         {/* Comprobante PDF */}
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-5">

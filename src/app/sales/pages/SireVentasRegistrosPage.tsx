@@ -1,5 +1,4 @@
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import { Workbook } from "exceljs";
 import {
   Download,
   FileSpreadsheet,
@@ -842,7 +841,7 @@ export default function SireVentasRegistrosPage() {
   };
 
   const downloadWorkbook = async (
-    workbook: Workbook,
+    workbook: import("exceljs").Workbook,
     fileName: string,
     successMessage: string,
   ) => {
@@ -861,11 +860,12 @@ export default function SireVentasRegistrosPage() {
     toast.success(successMessage);
   };
 
-  const buildSimpleWorkbook = <T,>(
+  const buildSimpleWorkbook = async <T,>(
     sheetName: string,
     columnsConfig: ExcelColumnConfig<T>[],
     exportRows: T[],
   ) => {
+    const { Workbook } = await import("exceljs");
     const workbook = new Workbook();
     workbook.creator = "SGO";
     workbook.created = new Date();
@@ -953,6 +953,7 @@ export default function SireVentasRegistrosPage() {
     }
 
     try {
+      const { Workbook } = await import("exceljs");
       const workbook = new Workbook();
       workbook.creator = "SGO";
       workbook.created = new Date();
@@ -1057,7 +1058,7 @@ export default function SireVentasRegistrosPage() {
     }
 
     try {
-      const workbook = buildSimpleWorkbook<SireCompareRow>(
+      const workbook = await buildSimpleWorkbook<SireCompareRow>(
         "Diferencias",
         [
           {
@@ -1137,7 +1138,7 @@ export default function SireVentasRegistrosPage() {
     }
 
     try {
-      const workbook = buildSimpleWorkbook<SireSunatValidationResult>(
+      const workbook = await buildSimpleWorkbook<SireSunatValidationResult>(
         "Validacion SUNAT",
         [
           {

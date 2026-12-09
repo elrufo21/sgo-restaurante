@@ -13,6 +13,7 @@ type NavigableNumberInputProps = Omit<
   onChange: (value: string) => void;
   navGroup?: string;
   selectOnFocus?: boolean;
+  type?: "number" | "text";
 };
 
 const NavigableNumberInput = forwardRef<
@@ -25,6 +26,7 @@ const NavigableNumberInput = forwardRef<
       onChange,
       navGroup = "navigable-number-input",
       selectOnFocus = true,
+      type = "number",
       className = "",
       onKeyDown,
       onFocus,
@@ -43,7 +45,7 @@ const NavigableNumberInput = forwardRef<
       const selector = `[data-nav-group="${navGroup}"]`;
       const inputs = Array.from(
         document.querySelectorAll<HTMLInputElement>(selector)
-      );
+      ).filter((input) => !input.disabled && input.getClientRects().length > 0);
       const currentIndex = inputs.indexOf(current);
       if (currentIndex === -1) return;
 
@@ -85,7 +87,7 @@ const NavigableNumberInput = forwardRef<
       <input
         {...rest}
         ref={inputRef}
-        type="number"
+        type={type}
         inputMode="decimal"
         data-nav-group={navGroup}
         value={value}
