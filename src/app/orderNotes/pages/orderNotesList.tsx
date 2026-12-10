@@ -1,5 +1,4 @@
 import DataTable from "@/components/DataTable";
-import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
 import { toast } from "@/shared/ui/toast";
 import { useOrderNoteStore } from "@/app/orderNotes/store/orderNote.store";
@@ -52,6 +51,7 @@ const formatAmount = (value: number) =>
 const OrderNotesList = () => {
   const navigate = useNavigate();
   const { notes, fetchNotes, loading } = useOrderNoteStore();
+  const [filteredNotes, setFilteredNotes] = useState<OrderNote[]>([]);
   const initialDate = useMemo(() => getLocalDateISO(), []);
   const [fechaInicio, setFechaInicio] = useState(initialDate);
   const [fechaFin, setFechaFin] = useState(initialDate);
@@ -106,64 +106,57 @@ const OrderNotesList = () => {
     return formatted.trim();
   }, []);
 
-  const handleExportExcel = useCallback(() => {
-    if (!notes.length) {
+  const handleExportExcel = useCallback(async () => {
+    if (!filteredNotes.length) {
       toast.info("No hay datos para exportar.");
       return;
     }
-
-    const headers = [
-      "ID Nota",
-      "Documento",
-      "Fecha",
-      "Cliente",
-      "Forma Pago",
-      "Total",
-      "A cuenta",
-      "Saldo",
-      "Usuario",
-      "Estado",
-    ];
-
-    const escapeCsvValue = (value: unknown) =>
-      `"${String(value ?? "").replace(/"/g, '""')}"`;
-
-    const rows = notes.map((note) =>
-      [
-        note.notaId,
-        note.documento,
-        note.fecha,
-        note.cliente,
-        note.formaPago,
-        note.total,
-        note.acuenta,
-        note.saldo,
-        note.usuario,
-        note.estado,
-      ]
-        .map(escapeCsvValue)
-        .join(","),
-    );
-
-    const csv = `\uFEFF${[headers.map(escapeCsvValue).join(","), ...rows].join("\n")}`;
-    const fileFrom = fechaInicio || "sin-inicio";
-    const fileTo = fechaFin || "sin-fin";
-    const fileName = `notas-pedido_${fileFrom}_${fileTo}.csv`;
-
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1200);
-  }, [fechaFin, fechaInicio, notes]);
+    try {
+      const { Workbook } = await import("exceljs");
+      const workbook = new Workbook();
+      const sheet = workbook.addWorksheet("Ventas");
+      sheet.columns = [
+        { header: "ID Nota", key: "notaId", width: 14 },
+        { header: "Documento", key: "documento", width: 24 },
+        { header: "Fecha", key: "fecha", width: 18 },
+        { header: "Cliente", key: "cliente", width: 35 },
+        { header: "Forma Pago", key: "formaPago", width: 18 },
+        { header: "Total", key: "total", width: 16 },
+        { header: "Saldo", key: "saldo", width: 16 },
+        { header: "Usuario", key: "usuario", width: 20 },
+        { header: "Estado", key: "estado", width: 18 },
+      ];
+      filteredNotes.forEach((note) => {
+        sheet.addRow({
+          ...note,
+          total: parseAmount(note.total),
+          saldo: parseAmount(note.saldo),
+        });
+      });
+      sheet.getRow(1).font = { bold: true };
+      sheet.getColumn("total").numFmt = "#,##0.00";
+      sheet.getColumn("saldo").numFmt = "#,##0.00";
+      const bytes = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `ventas_${fechaInicio}_${fechaFin}.xlsx`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+    } catch {
+      toast.error("No se pudo exportar el archivo.");
+    }
+  }, [fechaFin, fechaInicio, filteredNotes]);
 
   const solesTotals = useMemo(() => {
-    const totals = notes.reduce(
+    const totals = filteredNotes.reduce(
       (acc, note) => {
+        const status = String(note.estado ?? "").toUpperCase();
+        if (status.includes("ANULAD") || status.includes("BAJA")) return acc;
         const amount = parseAmount(note.total);
         const formaPago = String(note.formaPago ?? "").toUpperCase();
         const isCash =
@@ -171,20 +164,21 @@ const OrderNotesList = () => {
 
         if (isCash) {
           acc.efectivo += amount;
-        } else {
+        } else if (/TARJETA|YAPE|DEPOSITO|DEPÓSITO|TRANSFERENCIA/.test(formaPago)) {
           acc.depTarYape += amount;
         }
+        acc.total += amount;
         return acc;
       },
-      { efectivo: 0, depTarYape: 0 },
+      { efectivo: 0, depTarYape: 0, total: 0 },
     );
 
     return {
       efectivo: totals.efectivo,
       depTarYape: totals.depTarYape,
-      total: totals.efectivo + totals.depTarYape,
+      total: totals.total,
     };
-  }, [notes]);
+  }, [filteredNotes]);
 
   const columns = useMemo(
     () => [
@@ -249,7 +243,9 @@ const OrderNotesList = () => {
           const value = info.getValue();
           const normalized = String(value).toUpperCase();
           const stateClass =
-            normalized === "PENDIENTE"
+            normalized.includes("ANULAD") || normalized.includes("BAJA")
+              ? "bg-red-100 text-red-700 border-red-200"
+              : normalized === "PENDIENTE"
               ? "bg-amber-100 text-amber-700 border-amber-200"
               : "bg-emerald-100 text-emerald-700 border-emerald-200";
           return (
@@ -267,18 +263,13 @@ const OrderNotesList = () => {
 
   return (
     <div className="p-3 sm:p-4">
-      <div className="mb-3">
-        <h1 className="text-2xl font-semibold text-[#0f2748]">Nota Pedidos</h1>
-      </div>
-
       <DataTable
         columns={columns}
         data={notes}
+        onFilteredDataChange={setFilteredNotes}
+        initialPageSize={50}
         isLoading={loading}
         filterKeys={["notaId", "cliente", "estado", "fecha", "documento"]}
-        toolbarLeading={
-          <BackArrowButton className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition-colors" />
-        }
         renderFilters={
           <LocalizationProvider
             dateAdapter={AdapterDayjs}

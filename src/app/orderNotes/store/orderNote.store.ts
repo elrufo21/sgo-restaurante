@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { toast } from "@/shared/ui/toast";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
 import type { OrderNote, OrderNoteApiItem } from "@/app/orderNotes/types/orderNote";
 import type { SendNote, SendNoteItem } from "@/app/sendNote/types/sendNote";
@@ -157,8 +158,10 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
     notaSerie || notaNumero
       ? `${notaSerie}${notaSerie && notaNumero ? "-" : ""}${notaNumero}`.trim()
       : "";
-  const documento =
-    rawDocumento || [notaDocu, documentNumber].filter(Boolean).join(" ").trim();
+  const documentType = rawDocumento || notaDocu;
+  const documento = documentNumber && !documentType.toUpperCase().includes(documentNumber.toUpperCase())
+    ? [documentType, documentNumber].filter(Boolean).join(" ")
+    : documentType;
 
   const rawFecha = normalizeText(
     item?.notaFecha ??
@@ -483,16 +486,17 @@ const parseResultStringToSendNote = (resultString: string): SendNote | null => {
   };
 };
 
+let latestNotesRequest = 0;
+
 export const useOrderNoteStore = create<OrderNoteState>((set, get) => ({
   notes: [],
   loading: false,
   page: 1,
   pageSize: 50,
   fetchNotes: async (params) => {
-    const currentState = get();
-    const nextPage = toPositiveInt(params?.page, currentState.page);
-    const requestedPageSize = toPositiveInt(params?.pageSize, currentState.pageSize);
-    const nextPageSize = Math.min(requestedPageSize, 100);
+    const requestId = ++latestNotesRequest;
+    const nextPage = 1;
+    const nextPageSize = 100;
     const fechaInicio = String(params?.fechaInicio ?? getLocalDateISO()).trim();
     const fechaFin = String(params?.fechaFin ?? getLocalDateISO()).trim();
 
@@ -502,15 +506,30 @@ export const useOrderNoteStore = create<OrderNoteState>((set, get) => ({
     query.set("page", String(nextPage));
     query.set("pageSize", String(nextPageSize));
 
-    set({ loading: true });
+    set({ loading: true, notes: [] });
     try {
-      const response = await apiRequest<unknown>({
-        url: `${API_BASE_URL}/nota/list-fecha?${query.toString()}`,
-        method: "GET",
-        fallback: [],
-      });
-
-      const rows = parseOrderNotesResponse(response);
+      const rows: OrderNote[] = [];
+      const seenIds = new Set<string>();
+      let currentPage = nextPage;
+      while (true) {
+        query.set("page", String(currentPage));
+        const response = await apiRequest<unknown>({
+          url: `${API_BASE_URL}/nota/list-fecha?${query.toString()}`,
+          method: "GET",
+        });
+        if (requestId !== latestNotesRequest) return;
+        if (response && typeof response === "object" && "isAxiosError" in response) {
+          throw new Error("No se pudo cargar la lista de ventas.");
+        }
+        const pageRows = parseOrderNotesResponse(response);
+        for (const row of pageRows) {
+          if (seenIds.has(row.notaId)) throw new Error("La API devolvió ventas repetidas al cambiar de página.");
+          seenIds.add(row.notaId);
+          rows.push(row);
+        }
+        if (pageRows.length < nextPageSize) break;
+        currentPage += 1;
+      }
       const needsHydration = rows.some(shouldHydrateFromDetail);
       const hydratedRows = needsHydration
         ? await Promise.all(
@@ -540,6 +559,7 @@ export const useOrderNoteStore = create<OrderNoteState>((set, get) => ({
           )
         : rows;
 
+      if (requestId !== latestNotesRequest) return;
       set({
         notes: hydratedRows,
         loading: false,
@@ -547,8 +567,10 @@ export const useOrderNoteStore = create<OrderNoteState>((set, get) => ({
         pageSize: nextPageSize,
       });
     } catch (error) {
+      if (requestId !== latestNotesRequest) return;
       console.error("Error al listar notas de pedido", error);
-      set({ loading: false });
+      toast.error("No se pudo cargar la lista de ventas. Intenta nuevamente.");
+      set({ notes: [], loading: false });
     }
   },
   fetchNoteDetail: async (noteId) => {

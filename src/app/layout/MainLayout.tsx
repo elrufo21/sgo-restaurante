@@ -1,4 +1,4 @@
-import { Outlet, Link, useLocation, useNavigate } from "react-router";
+import { Outlet, Link, useLocation, useMatches, useNavigate } from "react-router";
 import {
   DollarSign,
   Menu,
@@ -8,6 +8,7 @@ import {
   ChefHat,
   FileSpreadsheet,
   ReceiptText,
+  ClipboardList,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/shared/ui/toast";
@@ -32,6 +33,16 @@ export default function MainLayout() {
   const userMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState(""); // 🔍 buscador
   const { pathname } = useLocation();
+  const matches = useMatches();
+  const currentRoute = [...matches].reverse().find((match) =>
+    (match.handle as { breadcrumb?: { label: string }[] } | undefined)?.breadcrumb?.length,
+  );
+  const breadcrumbs = (currentRoute?.handle as { breadcrumb?: { label: string }[] } | undefined)?.breadcrumb ?? [];
+  const currentLabel = breadcrumbs.at(-1)?.label;
+  const previousLabel = breadcrumbs.at(-2)?.label;
+  const pageTitle = currentLabel && previousLabel && /^(crear|editar|ver|listado)$/i.test(currentLabel)
+    ? `${previousLabel} · ${currentLabel}`
+    : currentLabel || "Panel de Control";
   const openDialog = useDialogStore((state) => state.openDialog);
 
   const user = useAuthStore((state) => state.user);
@@ -437,6 +448,11 @@ export default function MainLayout() {
       icon: <Armchair size={18} />,
     },
     {
+      label: "Nota Pedido",
+      to: "/sales/order_notes",
+      icon: <ClipboardList size={18} />,
+    },
+    {
       label: "Cocina",
       to: "/sales/kitchen",
       icon: <ChefHat size={18} />,
@@ -603,7 +619,7 @@ export default function MainLayout() {
                 <Menu size={20} />
               </button>
               <h2 className="line-clamp-1 text-base font-semibold sm:text-lg lg:text-xl">
-                Panel de Control
+                {pageTitle}
               </h2>
             </div>
 

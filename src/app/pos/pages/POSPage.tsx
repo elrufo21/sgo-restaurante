@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
 import { useForm } from "react-hook-form";
 import {
-  RefreshCw,
-  RotateCcw,
   ShoppingCart,
   Trash2,
+  UserPlus,
 } from "lucide-react";
-import DataTable from "@/components/DataTable";
+import { SaleProductCatalog } from "@/app/sales/components/SaleProductCatalog";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
 import SearchInput from "@/components/inputs/SearchInput";
 import { HookForm } from "@/components/forms/HookForm";
@@ -16,8 +14,9 @@ import { HookFormAutocomplete } from "@/components/forms/HookFormAutocomplete";
 import { HookFormInput } from "@/components/forms/HookFormInput";
 import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
-import { useDialogStore } from "@/app/store/dialog.store";
 import { useClientsStore } from "@/app/customers/store/customers.store";
+import CustomerFormBase from "@/app/customers/components/CustomerFormBase";
+import { useDialogStore } from "@/app/store/dialog.store";
 import { usePosCartDraftPersistence } from "@/app/pos/hooks/usePosCartDraftPersistence";
 import type { Product } from "@/app/products/types/product";
 import type { PosCartItem } from "@/app/pos/types/pos";
@@ -122,7 +121,13 @@ type PosPaymentDraft = {
   nroOperacion: string;
 };
 
-type PosPaymentFormValues = PosPaymentDraft;
+type PosPaymentFormValues = PosPaymentDraft & {
+  correlativeDisplay: string;
+  paymentDeposit: string;
+  paymentCash: string;
+  otherDocument: string;
+  customerEmail: string;
+};
 
 type PosCatalogProduct = Product & {
   catalogKey: string;
@@ -166,7 +171,6 @@ const PRODUCTS_CATALOG_ENDPOINT = "/Productos/catalogo-duenasb";
 const POS_RESET_AFTER_PAYMENT_KEY = "sgo:pos:reset-after-payment";
 const KITCHEN_ACTIVE_STATES = "REGISTRADO,EN_PREPARACION";
 
-const productColumnHelper = createColumnHelper<PosCatalogProduct>();
 
 const toPositiveInt = (value: unknown, fallback = 0) => {
   const numeric = Number(value);
@@ -585,26 +589,7 @@ function PosQuantityInput({ label, quantity, group, disabled, onQuantityChange }
         if (Number.isSafeInteger(Math.round(parsed * 100))) onQuantityChange(parsed);
       }}
       onBlur={() => setDraft(null)}
-      className="h-10 w-20 rounded-md border border-slate-300 bg-white px-2 text-right text-base font-semibold text-slate-800 outline-none focus:border-[#96312a] focus:ring-2 focus:ring-[#96312a]/20 disabled:bg-slate-50 disabled:text-slate-500"
-    />
-  );
-}
-
-function CatalogQuantity({ product, disabled }: { product: PosCatalogProduct; disabled: boolean }) {
-  const quantity = usePosStore((state) => state.items.find((item) =>
-    item.productId === product.id &&
-    (item.detalleId ?? 0) === (product.detalleId ?? 0) &&
-    normalizeText(item.unidadMedida).toLowerCase() === normalizeText(product.unidadMedida).toLowerCase(),
-  )?.cantidad ?? 0);
-  const setProductQuantity = usePosStore((state) => state.setProductQuantity);
-
-  return (
-    <PosQuantityInput
-      label={`Cantidad de ${product.nombre}`}
-      quantity={quantity}
-      group="pos-catalog-quantity"
-      disabled={disabled}
-      onQuantityChange={(value) => setProductQuantity(product, value)}
+      className="ml-auto h-8 w-24 rounded-md border border-slate-300 bg-white px-2 text-right text-sm text-slate-800 outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 disabled:bg-slate-50"
     />
   );
 }
@@ -644,6 +629,11 @@ const POSPage = () => {
       customerId: "",
       bankEntity: "-",
       nroOperacion: "",
+      correlativeDisplay: "",
+      paymentDeposit: "",
+      paymentCash: "",
+      otherDocument: "",
+      customerEmail: "",
     },
   });
   const {
@@ -673,8 +663,8 @@ const POSPage = () => {
   const editingNotaId = usePosStore((state) => state.editingNotaId);
   const clearEditingNota = usePosStore((state) => state.clearEditingNota);
   const clearCart = usePosStore((state) => state.clearCart);
+  const { clients, fetchClients, addClient } = useClientsStore();
   const openDialog = useDialogStore((state) => state.openDialog);
-  const { clients, fetchClients } = useClientsStore();
   const { resetDraftForNewSale } = usePosCartDraftPersistence({
     enabled: true,
     autosave: true,
@@ -734,6 +724,14 @@ const POSPage = () => {
   const totalAPagar = roundCurrency(
     fiscalSummary.documentTotal + fiscalSummary.cardAdditional,
   );
+
+  useEffect(() => {
+    const selectedClient = clients.find((client) => client.id === Number(clienteId));
+    setPaymentFormValue("otherDocument", docTypeCode === "01" ? selectedClient?.dni ?? "" : selectedClient?.ruc ?? "");
+    setPaymentFormValue("customerEmail", selectedClient?.email ?? "");
+    setPaymentFormValue("paymentDeposit", paymentMethod === "EFECTIVO" ? "" : formatMoney(totalAPagar));
+    setPaymentFormValue("paymentCash", paymentMethod === "EFECTIVO" ? formatMoney(totalAPagar) : "");
+  }, [clients, clienteId, docTypeCode, paymentMethod, setPaymentFormValue, totalAPagar]);
 
   useEffect(() => {
     setPaymentDraft({
@@ -969,80 +967,6 @@ const POSPage = () => {
         }`,
       })),
     [mesasReadyToCharge],
-  );
-
-  const productColumns = useMemo<ColumnDef<PosCatalogProduct, unknown>[]>(
-    () => [
-      productColumnHelper.accessor("codigo", {
-        header: "Codigo",
-        cell: (info) => (
-          <span className="font-medium text-slate-700">
-            {info.getValue() || "-"}
-          </span>
-        ),
-      }),
-      productColumnHelper.display({
-        id: "producto",
-        header: "Producto",
-        cell: ({ row }) => (
-          <div className="space-y-1">
-            <p className="font-semibold text-slate-800">
-              {row.original.nombre}
-            </p>
-            {row.original.isVariation ? (
-              <span className="inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                Variacion: {row.original.unidadMedida}
-              </span>
-            ) : null}
-          </div>
-        ),
-      }),
-      productColumnHelper.accessor("unidadMedida", {
-        header: "UM",
-        cell: (info) => info.getValue() || "UND",
-      }),
-      productColumnHelper.accessor("cantidad", {
-        header: "Stock",
-        cell: (info) => {
-          const stock = Number(info.getValue() ?? 0);
-          const isNegative = stock < 0;
-          return (
-            <span className={isNegative ? "font-semibold text-red-600" : ""}>
-              {Number.isFinite(stock) ? stock : 0}
-            </span>
-          );
-        },
-        meta: { align: "right" as const, tdClassName: "text-right" },
-      }),
-      productColumnHelper.display({
-        id: "precio",
-        header: "Precio",
-        cell: ({ row }) => {
-          const price = Number(
-            row.original.preVenta ?? row.original.preVentaB ?? 0,
-          );
-          return (
-            <span className="font-semibold text-right block">
-              S/ {formatMoney(price)}
-            </span>
-          );
-        },
-        meta: {
-          align: "right" as const,
-          tdClassName: "text-right",
-          thClassName: "whitespace-nowrap min-w-[110px]",
-        },
-      }),
-      productColumnHelper.display({
-        id: "cantidadVenta",
-        header: "Cantidad",
-        cell: ({ row }) => (
-          <CatalogQuantity product={row.original} disabled={isTableOrderCartLocked} />
-        ),
-        meta: { tdClassName: "text-right", align: "right" as const },
-      }),
-    ],
-    [isTableOrderCartLocked],
   );
 
   const fetchProductCatalog = useCallback(async () => {
@@ -1372,23 +1296,48 @@ const POSPage = () => {
     });
   };
 
-  const confirmClearCart = () => {
-    if (!items.length) return;
-    if (isTableOrderCartLocked) {
-      toast.error("El pedido de mesa no se puede eliminar desde cobro.");
-      return;
-    }
+  const handleOpenCreateClientModal = () => {
     openDialog({
-      title: "Vaciar carrito",
-      content: (
-        <p className="text-sm text-slate-700">
-          Se eliminaran todos los productos cargados en el carrito.
-        </p>
-      ),
-      confirmText: "Vaciar",
+      title: "Registrar cliente",
+      maxWidth: "lg",
+      fullWidth: true,
+      confirmText: "Guardar",
       cancelText: "Cancelar",
-      onConfirm: () => {
-        clearCart();
+      content: <CustomerFormBase mode="create" variant="modal" onSave={async () => false} onNew={() => {}} />,
+      onConfirm: async (rawData) => {
+        const data = (rawData ?? {}) as Partial<Client>;
+        const payload: Omit<Client, "id"> = {
+          nombreRazon: normalizeText(data.nombreRazon).toUpperCase(),
+          ruc: normalizeText(data.ruc),
+          dni: normalizeText(data.dni),
+          direccionFiscal: normalizeText(data.direccionFiscal),
+          direccionDespacho: normalizeText(data.direccionDespacho),
+          telefonoMovil: normalizeText(data.telefonoMovil),
+          email: normalizeText(data.email),
+          registradoPor: normalizeText(data.registradoPor, "Admin"),
+          estado: normalizeText(data.estado, "ACTIVO"),
+          fecha: data.fecha ?? null,
+        };
+        if (!payload.nombreRazon) {
+          toast.error("El nombre o razón social es obligatorio.");
+          return false;
+        }
+        const result = await addClient(payload);
+        if (!result.ok) {
+          toast.error(result.error ?? "No se pudo crear el cliente.");
+          return false;
+        }
+        await fetchClients();
+        const createdClient = useClientsStore.getState().clients.find((client) =>
+          (payload.ruc && client.ruc === payload.ruc) ||
+          (payload.dni && client.dni === payload.dni) ||
+          client.nombreRazon.toLowerCase() === payload.nombreRazon.toLowerCase()
+        );
+        setPaymentFormValue("customerName", createdClient?.nombreRazon ?? payload.nombreRazon, { shouldDirty: true });
+        setPaymentFormValue("customerId", docTypeCode === "01" ? payload.ruc : payload.dni, { shouldDirty: true });
+        setPaymentFormValue("clienteId", createdClient?.id ?? null, { shouldDirty: true });
+        toast.success("Cliente creado correctamente.");
+        return true;
       },
     });
   };
@@ -1403,9 +1352,20 @@ const POSPage = () => {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
-          <div ref={productsPanelRef} onKeyDown={handleProductsKeyDown} className="min-w-0 space-y-3">
+      <section className="space-y-4">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            onClick={goToPayment}
+            disabled={!items.length || loadingMesaOrder}
+          >
+            <ShoppingCart className="h-4 w-4" />
+            {loadingMesaOrder ? "Cargando pedido…" : "Confirmar"}
+          </button>
+        </div>
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
+          <div ref={productsPanelRef} onKeyDown={handleProductsKeyDown} className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <SearchInput
                 ref={productSearchRef}
@@ -1430,167 +1390,92 @@ const POSPage = () => {
                 className="h-11 min-w-0 max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 disabled:bg-slate-100 sm:flex-none"
               >
                 <option value="">
-                  {loadingMesasReadyToCharge ? "Cargando mesas..." : "Nuevo (para llevar)"}
+                  {loadingMesasReadyToCharge ? "Cargando mesas..." : "Para llevar"}
                 </option>
                 {mesaSelectOptions.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
-              <button
-                type="button"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                onClick={async () => {
-                  await fetchMesasReadyToCharge(false);
-                  await fetchProductCatalog();
-                }}
-                disabled={loadingMesasReadyToCharge}
-              >
-                <RefreshCw size={16} />
-                Actualizar datos
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => {
-                  if (showCatalog) showCart();
-                  else {
-                    setShowCatalog(true);
-                    productSearchRef.current?.focus();
-                  }
-                }}
-              >
-                {showCatalog ? `Ver carrito (${items.length})` : "Ver productos"}
-              </button>
             </div>
             {showCatalog ? (
-              <div className="max-h-[58dvh] overflow-y-auto md:max-h-none md:overflow-visible">
-              <DataTable
-                data={catalogProducts}
-                columns={productColumns}
-                filterKeys={["codigo", "nombre", "unidadMedida"]}
-                showSearch={false}
-                globalFilterValue={productSearch}
-                isLoading={loadingProducts}
-                initialPageSize={20}
-                pageSizeOptions={[10, 20, 50, 100]}
-                emptyMessage="No se encontraron productos."
+              <SaleProductCatalog
+                products={catalogProducts}
+                search={productSearch}
+                loading={loadingProducts}
+                disabled={isTableOrderCartLocked}
               />
-              </div>
             ) : (
-              <section aria-label="Carrito" className="rounded-xl border border-slate-200 bg-white p-3">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-800">
-                      Carrito
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      {items.length} productos
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    onClick={confirmClearCart}
-                    disabled={!items.length || isTableOrderCartLocked}
-                    title={
-                      isTableOrderCartLocked
-                        ? "El pedido de mesa no se puede eliminar desde cobro"
-                        : "Vaciar carrito"
-                    }
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Vaciar
-                  </button>
+              <section aria-label="Detalle de la venta" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="max-h-[46vh] overflow-auto">
+                  <table className="w-full min-w-[500px] border-collapse text-sm">
+                    <thead className="sticky top-0 bg-white text-xs uppercase tracking-wide text-slate-400">
+                      <tr>
+                        <th className="border-b border-slate-100 px-4 py-2 text-left font-medium">Descripción</th>
+                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Cantidad</th>
+                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Precio</th>
+                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Importe</th>
+                        <th className="border-b border-slate-100 px-4 py-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.length === 0 ? (
+                        <tr><td colSpan={5} className="px-5 py-14 text-center text-sm text-slate-400">Agrega productos para la venta.</td></tr>
+                      ) : items.map((item) => {
+                        const key = getCartItemKey(item);
+                        return (
+                          <tr key={key} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
+                            <td className="px-4 py-2 text-slate-600">{item.nombre}</td>
+                            <td className="px-4 py-2 text-right">
+                              <PosQuantityInput label={`Cantidad de ${item.nombre}`} quantity={item.cantidad} group="pos-cart-quantity" disabled={isTableOrderCartLocked} onQuantityChange={(value) => updateQuantity(key, value)} />
+                            </td>
+                            <td className="px-4 py-2 text-right text-slate-600">{formatMoney(Number(item.precio ?? 0))}</td>
+                            <td className="px-4 py-2 text-right font-semibold text-slate-800">{formatMoney(Number(item.precio ?? 0) * Number(item.cantidad ?? 0))}</td>
+                            <td className="px-4 py-2 text-right">
+                              <button type="button" onClick={() => handleRemoveCartItem(key)} disabled={isTableOrderCartLocked} aria-label={`Quitar ${item.nombre}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-100 text-red-500 hover:bg-red-50 disabled:opacity-40">
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-
-                <div className="max-h-[min(56dvh,520px)] space-y-2 overflow-y-auto pr-1">
-                  {!items.length ? (
-                    <div className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-600">
-                      No hay productos en el carrito.
-                    </div>
-                  ) : (
-                    items.map((item) => {
-                      const key = getCartItemKey(item);
-                      const subtotal =
-                        Number(item.precio ?? 0) * Number(item.cantidad ?? 0);
-
-                      return (
-                        <article
-                          key={key}
-                          className="rounded-lg border border-slate-200 bg-white p-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-medium text-slate-800">
-                                {item.nombre}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                {item.codigo} | {item.unidadMedida || "UND"}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              className="rounded-md bg-red-50 p-1.5 text-red-600 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                              onClick={() => handleRemoveCartItem(key)}
-                              disabled={isTableOrderCartLocked}
-                              title={
-                                isTableOrderCartLocked
-                                  ? "El pedido de mesa no se puede eliminar desde cobro"
-                                  : "Quitar producto"
-                              }
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <PosQuantityInput
-                              label={`Cantidad de ${item.nombre}`}
-                              quantity={item.cantidad}
-                              group="pos-cart-quantity"
-                              disabled={isTableOrderCartLocked}
-                              onQuantityChange={(value) => updateQuantity(key, value)}
-                            />
-                            <div className="text-right">
-                              <p className="text-[11px] text-slate-500">
-                                Subtotal
-                              </p>
-                              <p className="text-sm font-semibold text-slate-900">
-                                S/ {formatMoney(subtotal)}
-                              </p>
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    })
-                  )}
+                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-sm">
+                  <span className="font-semibold text-slate-600">Items: {items.length}</span>
+                  <span className="font-semibold text-slate-900">Total S/ {formatMoney(totalAPagar)}</span>
                 </div>
               </section>
             )}
           </div>
 
-          <aside ref={paymentPanelRef} tabIndex={-1} aria-label="Pago" className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <h2 className="mb-3 text-base font-semibold text-slate-800">Pago</h2>
-              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+          <aside ref={paymentPanelRef} tabIndex={-1} aria-label="Pago" className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4">
+              <div className="px-4 py-3">
                 <HookForm
                   methods={paymentFormMethods}
                   onSubmit={() => undefined}
                   preventSubmitOnEnter
-                  className="space-y-2"
+                  className="space-y-2 [&_.MuiOutlinedInput-root]:h-10"
                 >
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Documento</p>
                   <div className="grid grid-cols-2 gap-2">
                     <HookFormSelect
                       name="docTypeCode"
-                      label="Tipo de documento"
+                      label="Documento"
                       options={[
                         { value: "101", label: "Proforma V" },
                         { value: "03", label: "Boleta" },
                         { value: "01", label: "Factura" },
                       ]}
                     />
+                    <HookFormInput name="correlativeDisplay" label="Correlativo" placeholder="Se asigna al confirmar" disabled />
+                  </div>
+                  <div className="h-px bg-slate-100" />
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Pago</p>
+                  <div className="grid grid-cols-2 gap-2">
                     <HookFormSelect
                       name="paymentMethod"
-                      label="Forma de pago"
+                      label="Forma pago"
                       options={[
                         { value: "EFECTIVO", label: "Efectivo" },
                         { value: "TARJETA", label: "Tarjeta" },
@@ -1598,10 +1483,35 @@ const POSPage = () => {
                         { value: "YAPE", label: "Yape" },
                       ]}
                     />
-                  </div>
+                      <HookFormSelect
+                        name="bankEntity"
+                        label="Entidad"
+                        disabled={paymentMethod === "EFECTIVO" || paymentMethod === "TARJETA"}
+                        options={[
+                          { value: "-", label: "-" },
+                          { value: "BCP", label: "BCP" },
+                          { value: "INTERBANK", label: "INTERBANK" },
+                          { value: "CONTINENTAL", label: "CONTINENTAL" },
+                        ]}
+                      />
+                      <HookFormInput
+                        name="nroOperacion"
+                        label="Nro Operación"
+                        placeholder="Número"
+                        disabled={paymentMethod === "EFECTIVO"}
+                      />
+                      <HookFormInput name="paymentDeposit" label="Depósito" disabled />
+                      <div className="col-span-2">
+                        <HookFormInput name="paymentCash" label="Efectivo" disabled />
+                      </div>
+                    </div>
+                  <div className="h-px bg-slate-100" />
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cliente</p>
+                  <div className="grid grid-cols-2 items-end gap-2">
                   <HookFormAutocomplete
                     name="customerName"
-                    label="Nombre del cliente"
+                    className="!mt-1"
+                    label="Cliente"
                     placeholder="Seleccionar cliente"
                     options={
                       docTypeCode === "01"
@@ -1616,8 +1526,20 @@ const POSPage = () => {
                       )
                     }
                   />
+                  <button
+                    type="button"
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    onClick={handleOpenCreateClientModal}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Agregar
+                  </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                  <div className={docTypeCode === "01" ? "order-2" : "order-1"}>
                   <HookFormAutocomplete
                     name="customerId"
+                    className="!mt-1"
                     label={customerDocLabel}
                     placeholder={
                       docTypeCode === "01" ? "Número de RUC" : "Número de DNI"
@@ -1668,77 +1590,15 @@ const POSPage = () => {
                       }
                     }}
                   />
-                  {paymentMethod !== "EFECTIVO" && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <HookFormSelect
-                        name="bankEntity"
-                        label="Entidad bancaria"
-                        disabled={paymentMethod === "TARJETA"}
-                        options={[
-                          { value: "-", label: "-" },
-                          { value: "BCP", label: "BCP" },
-                          { value: "INTERBANK", label: "INTERBANK" },
-                          { value: "CONTINENTAL", label: "CONTINENTAL" },
-                        ]}
-                      />
-                      <HookFormInput
-                        name="nroOperacion"
-                        label="N° Operación"
-                        placeholder="Número de operación"
-                      />
-                    </div>
-                  )}
+                  </div>
+                  <div className={docTypeCode === "01" ? "order-1" : "order-2"}>
+                  <HookFormInput name="otherDocument" label={docTypeCode === "01" ? "DNI" : "RUC"} disabled />
+                  </div>
+                  </div>
+                  <HookFormInput name="customerEmail" label="Correo" type="email" disabled />
                 </HookForm>
 
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
-                  <div className="flex justify-between text-sm text-gray-700">
-                    <span>Op. gravada</span>
-                    <span className="font-semibold">
-                      S/ {formatMoney(fiscalSummary.gravada)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm text-gray-700">
-                    <span>Sub total</span>
-                    <span className="font-semibold">
-                      S/ {formatMoney(fiscalSummary.gravada)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm text-gray-700">
-                    <span>IGV (18%)</span>
-                    <span className="font-semibold">
-                      S/ {formatMoney(fiscalSummary.igv)}
-                    </span>
-                  </div>
-                  {fiscalSummary.cardAdditional > 0 ? (
-                    <div className="flex justify-between text-sm text-gray-700">
-                      <span>Adicional tarjeta</span>
-                      <span className="font-semibold">
-                        S/ {formatMoney(fiscalSummary.cardAdditional)}
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className="flex justify-between text-base font-bold text-slate-800">
-                    <span>Total pago</span>
-                    <span>S/ {formatMoney(totalAPagar)}</span>
-                  </div>
-                </div>
               </div>
-
-            <div className="mt-3 border-t border-slate-200 pt-3">
-              <div className="flex items-center justify-between text-sm text-slate-700">
-                <span>Items</span>
-                <span>{totals.itemCount}</span>
-              </div>
-              <button
-                type="button"
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                onClick={goToPayment}
-                disabled={!items.length || loadingMesaOrder}
-              >
-                <ShoppingCart className="h-4 w-4" />
-                {loadingMesaOrder ? "Cargando pedido…" : "Confirmar venta"}
-              </button>
-            </div>
           </aside>
         </div>
       </section>

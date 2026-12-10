@@ -2808,16 +2808,13 @@ export default function TablesBoardPage() {
 
   const stats = useMemo(() => {
     const totals = {
-      total: tables.length,
       available: 0,
-      reserved: 0,
       occupied: 0,
       withOrder: 0,
     };
 
     for (const table of tables) {
       if (table.status === "DISPONIBLE") totals.available += 1;
-      if (table.status === "RESERVADA") totals.reserved += 1;
       if (table.status === "OCUPADA") totals.occupied += 1;
       if (table.order) totals.withOrder += 1;
     }
@@ -3408,17 +3405,7 @@ export default function TablesBoardPage() {
 
   return (
     <div className="space-y-3">
-      <section className="grid grid-cols-4 gap-1 sm:gap-2">
-        <article
-          className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${statCardTone[0]}`}
-        >
-          <p className="truncate text-[10px] font-semibold uppercase tracking-normal text-slate-500 sm:text-xs sm:tracking-wide">
-            Total
-          </p>
-          <p className="mt-1 text-lg font-semibold sm:text-2xl">
-            {stats.total}
-          </p>
-        </article>
+      <section className="grid grid-cols-2 gap-1 sm:gap-2">
         <article
           className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${statCardTone[1]}`}
         >
@@ -3438,16 +3425,6 @@ export default function TablesBoardPage() {
           </p>
           <p className="mt-1 text-lg font-semibold sm:text-2xl">
             {stats.occupied}
-          </p>
-        </article>
-        <article
-          className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${statCardTone[2]}`}
-        >
-          <p className="truncate text-[10px] font-semibold uppercase tracking-normal sm:text-xs sm:tracking-wide">
-            Reservadas
-          </p>
-          <p className="mt-1 text-lg font-semibold sm:text-2xl">
-            {stats.reserved}
           </p>
         </article>
       </section>
@@ -3622,10 +3599,6 @@ export default function TablesBoardPage() {
                   <div className="flex items-center justify-between">
                     <span>OCUPADA:</span>
                     <span className="h-4 w-24 border border-slate-300 bg-red-500" />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>RESERVADA:</span>
-                    <span className="h-4 w-24 border border-slate-300 bg-amber-300" />
                   </div>
                 </div>
               </section>
