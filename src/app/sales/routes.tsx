@@ -154,7 +154,7 @@ export default [
   },
   {
     path: "sales/order_notes/:notaId/view",
-    lazy: loadPaymentPage,
+    element: <POSPage />,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },

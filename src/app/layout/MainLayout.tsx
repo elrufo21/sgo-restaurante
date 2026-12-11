@@ -5,10 +5,8 @@ import {
   X,
   ChevronDown,
   Armchair,
-  ChefHat,
-  FileSpreadsheet,
-  ReceiptText,
   ClipboardList,
+  Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/shared/ui/toast";
@@ -453,19 +451,9 @@ export default function MainLayout() {
       icon: <ClipboardList size={18} />,
     },
     {
-      label: "Cocina",
-      to: "/sales/kitchen",
-      icon: <ChefHat size={18} />,
-    },
-    {
-      label: "Facturas servicio",
-      to: "/sales/service-billing/list",
-      icon: <ReceiptText size={18} />,
-    },
-    {
-      label: "SIRE ventas",
-      to: "/sales/sire/ventas",
-      icon: <FileSpreadsheet size={18} />,
+      label: "Control de Caja",
+      to: "/cash_flow_control",
+      icon: <Wallet size={18} />,
     },
   ];
 

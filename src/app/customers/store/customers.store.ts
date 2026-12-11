@@ -9,11 +9,11 @@ interface ClientsState {
   fetchClients: (estado?: "ACTIVO" | "INACTIVO" | "") => Promise<void>;
   addClient: (
     client: Omit<Client, "id">,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; client?: Client }>;
   updateClient: (
     id: number,
     data: Partial<Client>,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; client?: Client }>;
   deleteClient: (id: number) => Promise<boolean>;
 }
 
@@ -190,7 +190,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
             "Content-Type": "application/json",
           },
         },
-        fallback: payload,
+        fallback: null,
       });
 
       if (
@@ -200,11 +200,13 @@ export const useClientsStore = create<ClientsState>((set) => ({
         return { ok: false, error: parseExistsMessage(created) ?? undefined };
       }
 
+      if (!created || (typeof created === "object" && "isAxiosError" in created) || (typeof created === "string" && !/^\d+\|/.test(created.trim()))) return { ok: false, error: "No se pudo guardar el cliente. Revisa la conexión y vuelve a intentarlo." };
       const parsedClient = parseClientRegisterResponse(created, payload);
+      if (!parsedClient.clienteId) return { ok: false, error: "No se recibió el identificador del cliente. Comprueba la lista antes de intentar nuevamente." };
       set((state) => ({
         clients: [...state.clients, mapApiToClient(parsedClient)],
       }));
-      return { ok: true };
+      return { ok: true, client: mapApiToClient(parsedClient) };
     } catch (error) {
       console.error("Error creating client", error);
       return { ok: false, error: "No se pudo crear el cliente." };
@@ -227,7 +229,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
             "Content-Type": "application/json",
           },
         },
-        fallback: payload,
+        fallback: null,
       });
 
       if (
@@ -237,6 +239,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
         return { ok: false, error: parseExistsMessage(updated) ?? undefined };
       }
 
+      if (!updated || (typeof updated === "object" && "isAxiosError" in updated) || (typeof updated === "string" && !/^\d+\|/.test(updated.trim()))) return { ok: false, error: "No se pudo actualizar el cliente." };
       const parsedClient = parseClientRegisterResponse(updated, payload);
       set((state) => ({
         clients: state.clients.map((c) =>
@@ -257,10 +260,10 @@ export const useClientsStore = create<ClientsState>((set) => ({
       url: `${API_BASE_URL}/Cliente/${id}`,
       method: "DELETE",
       config: { headers: { Accept: "*/*" } },
-      fallback: true,
+      fallback: false,
     });
 
-    if (result === false) {
+    if (!result || (typeof result === "object" && "isAxiosError" in result)) {
       return false;
     }
 

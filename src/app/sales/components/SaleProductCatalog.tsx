@@ -24,7 +24,7 @@ function QuantityCell({ row }: CellContext<Product, unknown>) {
   const quantity = usePosStore((state) => state.items.find((item) =>
     item.productId === product.id &&
     (item.detalleId ?? 0) === ((product as Product & { detalleId?: number }).detalleId ?? 0) &&
-    item.unidadMedida.trim().toLowerCase() === product.unidadMedida.trim().toLowerCase()
+    (item.unidadMedida ?? "").trim().toLowerCase() === product.unidadMedida.trim().toLowerCase()
   )?.cantidad ?? 0);
   const setProductQuantity = usePosStore((state) => state.setProductQuantity);
 
@@ -83,7 +83,8 @@ const CatalogResults = memo(function CatalogResults({ index, search, loading, qu
         data={filteredProducts}
         isLoading={loading}
         initialPageSize={100}
-        tableMaxHeight="46vh"
+        tableMaxHeight="max(16rem, calc(100dvh - var(--app-shell-header-h) - 14.5rem))"
+        tableHeight="max(16rem, calc(100dvh - var(--app-shell-header-h) - 14.5rem))"
         showSearch={false}
         globalFilterValue=""
         emptyMessage={search.trim() ? "No hay productos que coincidan con la búsqueda." : "No hay productos disponibles."}

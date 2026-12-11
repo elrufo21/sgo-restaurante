@@ -67,7 +67,7 @@ export const usePosStore = create<PosState>()(
           const normalizedItems = items.map((item) => {
             const rawMinPrice = toNumber(item.precioMinimo ?? 0);
             const minPrice = toNonNegative(rawMinPrice);
-            const safePrice = Math.max(toNonNegative(item.precio), minPrice);
+            const safePrice = toNonNegative(item.precio);
             if (safePrice === item.precio && rawMinPrice === minPrice) {
               return item;
             }
@@ -125,10 +125,7 @@ export const usePosStore = create<PosState>()(
             toNumber((product as any).preVenta ?? 0) ||
             toNumber((product as any).preVentaB ?? 0) ||
             0;
-          const minPrice = Math.max(
-            toNonNegative((product as any).preVentaB ?? 0),
-            toNonNegative(basePrice)
-          );
+          const minPrice = toNonNegative((product as any).preCosto ?? 0);
           const reductionValue = (() => {
             const raw = toNumber((product as any).valorUM, 1);
             return Number.isFinite(raw) && raw > 0 ? raw : 1;

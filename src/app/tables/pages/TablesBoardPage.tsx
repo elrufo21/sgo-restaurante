@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import {
   Armchair,
   Minus,
@@ -23,6 +23,19 @@ import type {
   TablePaymentMethod,
   TableStatus,
 } from "@/app/tables/types/table";
+
+const orderFieldSx = {
+  "& .MuiOutlinedInput-root": {
+    borderRadius: "0.45rem",
+    backgroundColor: "#fff",
+    "& fieldset": { borderWidth: "1px", borderColor: "#e5e7eb" },
+    "&.Mui-focused fieldset": {
+      borderColor: "#3b82f6",
+      boxShadow: "0 0 0 2px rgba(59,130,246,0.25)",
+    },
+  },
+  "& .MuiOutlinedInput-input": { fontSize: "0.875rem" },
+};
 
 const TicketPreview = lazy(async () => {
   const [{ PDFViewer }, { default: TicketDocument }] = await Promise.all([
@@ -2071,21 +2084,24 @@ function OrderDialogContent({
             mobileTab === "CARRITO" ? "flex" : "hidden"
           }`}
         >
-          <input
-            type="text"
+          <TextField
+            fullWidth
+            size="small"
+            label="Nombre"
             value={customerName}
             onChange={(event) => setCustomerName(event.target.value)}
-            placeholder="Nombre"
-            aria-label="Nombre"
-            maxLength={200}
-            className="w-full shrink-0 rounded-md border border-slate-300 px-3 py-2 text-base outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 lg:text-sm"
+            inputProps={{ maxLength: 200 }}
+            sx={orderFieldSx}
           />
-          <textarea
+          <TextField
+            fullWidth
+            size="small"
+            label="Observación"
+            multiline
             value={observation}
             onChange={(event) => setObservation(event.target.value)}
-            placeholder="Observacion"
             rows={2}
-            className="w-full shrink-0 resize-none rounded-md border border-slate-300 px-3 py-2 text-base outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 lg:text-sm"
+            sx={orderFieldSx}
           />
 
           <div className="min-h-0 flex-1 sm:hidden">

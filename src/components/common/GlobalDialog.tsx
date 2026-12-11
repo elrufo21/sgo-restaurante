@@ -72,6 +72,7 @@ export function GlobalDialog() {
   };
 
   const showTitleActionsOnMobile = isMobile && mobileActions !== null;
+  const fullBleedContent = !title && hideCancelButton && !onConfirm;
 
   return (
     <Dialog
@@ -151,7 +152,7 @@ export function GlobalDialog() {
         sx={{
           minWidth: 0,
           overscrollBehavior: "contain",
-          p: isMobile ? (mobileFullScreen ? 1 : 2) : { sm: 2, md: 3 },
+          p: fullBleedContent ? 0 : isMobile ? (mobileFullScreen ? 1 : 2) : { sm: 2, md: 3 },
         }}
       >
         {content}

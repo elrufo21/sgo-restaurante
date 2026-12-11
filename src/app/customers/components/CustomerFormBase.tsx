@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 
@@ -7,14 +7,16 @@ import { HookFormInput } from "@/components/forms/HookFormInput";
 import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { focusFirstInput } from "@/shared/helpers/focusFirstInput";
-import { apiRequest } from "@/shared/helpers/apiRequest";
+import { consultarDocumentoCliente } from "@/shared/helpers/documentLookup";
+import { cleanCustomerName } from "@/shared/helpers/cleanCustomerName";
+import { toast } from "@/shared/ui/toast";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import type { Client } from "@/app/customers/types/customer";
 
 type CustomerFormValues = Omit<Client, "id"> & {
   tipoDocumento: "ruc" | "dni";
-  numeroDocumento?: string;
+  numeroDocumentoConsulta?: string;
 };
 
 const buildRegistradoPorDefault = (preferredName?: string | null) => {
@@ -33,13 +35,16 @@ interface ClientFormBaseProps {
   onNew?: () => void;
   onDelete?: () => void;
   variant?: "page" | "modal";
+  showModalActions?: boolean;
+  formId?: string;
+  initialFocus?: "dni";
 }
 
 const buildDefaults = (
   data?: Partial<Client>,
   registradoPor?: string | null,
 ): CustomerFormValues => ({
-  nombreRazon: data?.nombreRazon ?? "",
+  nombreRazon: cleanCustomerName(data?.nombreRazon ?? ""),
   ruc: data?.ruc ?? "",
   dni: data?.dni ?? "",
   direccionFiscal: data?.direccionFiscal ?? "",
@@ -47,11 +52,11 @@ const buildDefaults = (
   telefonoMovil: data?.telefonoMovil ?? "",
   email: data?.email ?? "",
   registradoPor:
-    data?.registradoPor ?? buildRegistradoPorDefault(registradoPor),
+    data?.registradoPor || buildRegistradoPorDefault(registradoPor),
   estado: data?.estado ?? "ACTIVO",
   fecha: data?.fecha ?? null,
   tipoDocumento: data?.dni ? "dni" : "ruc",
-  numeroDocumento: data?.dni ?? data?.ruc ?? "",
+  numeroDocumentoConsulta: "",
 });
 
 export default function CustomerFormBase({
@@ -61,6 +66,9 @@ export default function CustomerFormBase({
   onNew,
   onDelete,
   variant = "page",
+  showModalActions = false,
+  formId,
+  initialFocus,
 }: ClientFormBaseProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previousTipoDocumentoRef = useRef<"ruc" | "dni" | null>(null);
@@ -77,6 +85,7 @@ export default function CustomerFormBase({
         : buildDefaults(
             {
               ...initialData,
+              dni: "",
               registradoPor: buildRegistradoPorDefault(registradoPorUser),
             },
             registradoPorUser,
@@ -101,15 +110,31 @@ export default function CustomerFormBase({
 
   const selectedTipoDocumento = watch("tipoDocumento");
   const documentMaxLength = selectedTipoDocumento === "dni" ? 8 : 11;
+  const rootClassName = isModal
+    ? "h-auto px-0 py-2 sm:px-2"
+    : "h-auto py-8 px-4 sm:px-6 lg:px-8 from-blue-50 via-indigo-50 to-purple-50";
+  const shellClassName = isModal ? "w-full" : "max-w-5xl mx-auto";
+  const cardClassName = isModal
+    ? "bg-white overflow-hidden"
+    : "bg-white overflow-visible rounded-2xl shadow-xl";
+  const bodyClassName = isModal ? "px-3 py-4 sm:px-4 sm:py-5" : "p-6 sm:p-8";
+  const gridClassName = isModal
+    ? "grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(280px,0.95fr)]"
+    : "grid grid-cols-1 lg:grid-cols-3 gap-6";
+  const fieldsGridClassName = isModal
+    ? "grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4 order-2 lg:order-1"
+    : "lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 order-2 lg:order-1";
+  const documentPanelClassName = isModal
+    ? "order-1 border-b border-slate-200 pb-5 lg:order-2 lg:border-b-0 lg:border-l lg:pb-0 lg:pl-5"
+    : "border-t-2 border-gray-100 pt-4 order-1 lg:order-2";
 
   const focusNombreRazon = () => {
     window.requestAnimationFrame(() => {
       setFocus("nombreRazon");
 
-      const nombreInput =
-        containerRef.current?.querySelector<HTMLInputElement>(
-          '[data-focus-first="true"]',
-        );
+      const nombreInput = containerRef.current?.querySelector<HTMLInputElement>(
+        '[data-focus-first="true"]',
+      );
 
       if (!nombreInput || nombreInput.disabled) {
         focusFirstInput(containerRef.current);
@@ -126,37 +151,46 @@ export default function CustomerFormBase({
       shouldDirty: true,
       shouldValidate: true,
     });
-    setValue("numeroDocumento", "", {
+    setValue("numeroDocumentoConsulta", "", {
       shouldDirty: true,
       shouldValidate: false,
     });
-    clearErrors("numeroDocumento");
+    clearErrors("numeroDocumentoConsulta");
     window.requestAnimationFrame(() => {
-      setFocus("numeroDocumento");
+      setFocus("numeroDocumentoConsulta");
     });
   };
 
   useEffect(() => {
-    focusFirstInput(containerRef.current);
-  }, [mode, initialData]);
+    if (initialFocus !== "dni") {
+      focusFirstInput(containerRef.current);
+      return;
+    }
+
+    const animationFrame = window.requestAnimationFrame(() => {
+      setFocus("dni");
+    });
+
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, [initialData, initialFocus, mode, setFocus]);
 
   useEffect(() => {
     reset(defaults);
   }, [defaults, reset]);
 
   useEffect(() => {
-    const current = String(getValues("numeroDocumento") ?? "")
+    const current = String(getValues("numeroDocumentoConsulta") ?? "")
       .replace(/\D/g, "")
       .trim();
 
     if (current.length > documentMaxLength) {
-      setValue("numeroDocumento", current.slice(0, documentMaxLength), {
+      setValue("numeroDocumentoConsulta", current.slice(0, documentMaxLength), {
         shouldDirty: true,
         shouldValidate: true,
       });
     }
 
-    clearErrors("numeroDocumento");
+    clearErrors("numeroDocumentoConsulta");
   }, [
     selectedTipoDocumento,
     documentMaxLength,
@@ -172,13 +206,14 @@ export default function CustomerFormBase({
       return;
     }
     if (previousTipoDocumentoRef.current !== selectedTipoDocumento) {
-      clearErrors("numeroDocumento");
+      clearErrors("numeroDocumentoConsulta");
     }
     previousTipoDocumentoRef.current = selectedTipoDocumento;
   }, [selectedTipoDocumento, clearErrors]);
 
   useEffect(() => {
     if (variant !== "modal") return;
+    setDialogData(defaults);
     const subscription = formMethods.watch((values) => {
       setDialogData({
         ...values,
@@ -186,10 +221,10 @@ export default function CustomerFormBase({
       });
     });
     return () => subscription.unsubscribe();
-  }, [variant, formMethods, setDialogData]);
+  }, [variant, formMethods, setDialogData, defaults]);
 
   const handleSave = async (values: CustomerFormValues) => {
-    const nombreRazonUpper = values.nombreRazon?.toUpperCase() ?? "";
+    const nombreRazonUpper = cleanCustomerName(values.nombreRazon ?? "").trim().toUpperCase();
     const payload: Omit<Client, "id"> = {
       nombreRazon: nombreRazonUpper,
       ruc: values.ruc,
@@ -198,7 +233,8 @@ export default function CustomerFormBase({
       direccionDespacho: values.direccionDespacho,
       telefonoMovil: values.telefonoMovil,
       email: values.email,
-      registradoPor: values.registradoPor,
+      registradoPor:
+        values.registradoPor || buildRegistradoPorDefault(registradoPorUser),
       estado: values.estado,
       fecha: values.fecha ?? null,
     };
@@ -245,12 +281,12 @@ export default function CustomerFormBase({
   const handleConsultarDocumento = async () => {
     const tipoDocumento: "ruc" | "dni" =
       selectedTipoDocumento === "dni" ? "dni" : "ruc";
-    const numeroDocumento = String(getValues("numeroDocumento") ?? "")
+    const numeroDocumento = String(getValues("numeroDocumentoConsulta") ?? "")
       .replace(/\D/g, "")
       .trim();
 
     if (!numeroDocumento) {
-      setError("numeroDocumento", {
+      setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Ingrese un numero de documento",
       });
@@ -258,7 +294,7 @@ export default function CustomerFormBase({
     }
 
     if (!/^\d+$/.test(numeroDocumento)) {
-      setError("numeroDocumento", {
+      setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Solo se permiten numeros",
       });
@@ -267,7 +303,7 @@ export default function CustomerFormBase({
 
     const expectedLength = tipoDocumento === "dni" ? 8 : 11;
     if (numeroDocumento.length !== expectedLength) {
-      setError("numeroDocumento", {
+      setError("numeroDocumentoConsulta", {
         type: "manual",
         message:
           tipoDocumento === "dni"
@@ -277,137 +313,56 @@ export default function CustomerFormBase({
       return;
     }
 
-    clearErrors("numeroDocumento");
+    clearErrors("numeroDocumentoConsulta");
 
-    const token = String(import.meta.env.VITE_API_DOCUMENTO ?? "").trim();
-    if (!token) {
-      console.error("Falta VITE_API_DOCUMENTO en .env");
-      toast.error("Falta configurar el token de consulta en .env");
-      return;
-    }
-
-    const endpoint = tipoDocumento === "dni" ? "dni" : "ruc";
-    const url = `https://dniruc.apisperu.com/api/v1/${endpoint}/${numeroDocumento}?token=${token}`;
-
-    const response = await apiRequest<unknown>({
-      url,
-      method: "GET",
-      fallback: null,
-    });
-
-    console.log(`[consulta ${endpoint}]`, response);
-
-    if (!response || typeof response !== "object") {
-      console.warn("Respuesta invalida del servicio de consulta");
-      toast.error("No se pudo consultar el documento");
-      return;
-    }
-
-    const responseRecord = response as Record<string, unknown>;
-    const responseDataCandidate = responseRecord.response as
-      | Record<string, unknown>
-      | undefined;
-    const nestedData = responseDataCandidate?.data;
-    const data =
-      nestedData && typeof nestedData === "object"
-        ? (nestedData as Record<string, unknown>)
-        : responseRecord;
-
-    const asText = (value: unknown) => String(value ?? "").trim();
-    const pickFirst = (...values: unknown[]) =>
-      values.map(asText).find((v) => v.length > 0) ?? "";
-
-    const apiMessage = pickFirst(
-      data.message,
-      data.error,
-      (data as { errors?: unknown }).errors,
+    const result = await consultarDocumentoCliente(
+      tipoDocumento,
+      numeroDocumento,
     );
-    const successFlag = data.success;
-
-    if (successFlag === false) {
-      toast.error(apiMessage || "No se encontraron datos del documento");
+    if (!result.ok) {
+      toast.error(result.message);
       return;
     }
 
     if (tipoDocumento === "dni") {
-      const nombreCompleto = [
-        asText(data.nombres),
-        asText(data.apellidoPaterno),
-        asText(data.apellidoMaterno),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-
-      const dni = pickFirst(data.dni, numeroDocumento);
-
-      if (!nombreCompleto && !dni) {
-        toast.error(apiMessage || "No se encontraron datos para ese DNI");
-        return;
+      if (result.client.nombreRazon) {
+        setValue("nombreRazon", result.client.nombreRazon, {
+          shouldDirty: true,
+        });
       }
-
-      if (nombreCompleto) {
-        setValue("nombreRazon", nombreCompleto, { shouldDirty: true });
-      }
-      setValue("dni", dni, { shouldDirty: true });
+      setValue("dni", result.client.dni, { shouldDirty: true });
       setValue("ruc", "", { shouldDirty: true });
       setValue("direccionFiscal", "-", { shouldDirty: true });
       setValue("direccionDespacho", "-", { shouldDirty: true });
-      setValue("numeroDocumento", "", { shouldDirty: true });
+      setValue("numeroDocumentoConsulta", "", { shouldDirty: true });
       setFocus("nombreRazon");
       return;
     }
 
-    const razonSocial = pickFirst(
-      data.razonSocial,
-      data.nombreORazonSocial,
-      data.nombre_o_razon_social,
-      data.nombre,
-      data.nombreRazon,
-    );
-    const direccion = pickFirst(
-      data.direccion,
-      data.direccionCompleta,
-      data.domicilioFiscal,
-    );
-    const ruc = pickFirst(data.ruc, numeroDocumento);
-
-    if (!razonSocial && !ruc) {
-      toast.error(apiMessage || "No se encontraron datos para ese RUC");
-      return;
+    if (result.client.nombreRazon) {
+      setValue("nombreRazon", result.client.nombreRazon, {
+        shouldDirty: true,
+      });
     }
-
-    if (razonSocial) {
-      setValue("nombreRazon", razonSocial, { shouldDirty: true });
-    }
-    setValue("ruc", ruc, { shouldDirty: true });
+    setValue("ruc", result.client.ruc, { shouldDirty: true });
     setValue("dni", "", { shouldDirty: true });
-    if (direccion) {
-      setValue("direccionFiscal", direccion, { shouldDirty: true });
-      setValue("direccionDespacho", direccion, { shouldDirty: true });
-    }
-    setValue("numeroDocumento", "", { shouldDirty: true });
+    setValue("direccionFiscal", result.client.direccionFiscal, {
+      shouldDirty: true,
+    });
+    setValue("direccionDespacho", result.client.direccionDespacho, {
+      shouldDirty: true,
+    });
+    setValue("numeroDocumentoConsulta", "", { shouldDirty: true });
     setFocus("nombreRazon");
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={`h-auto py-8 px-4 sm:px-6 lg:px-8 ${
-        isModal ? "" : "from-blue-50 via-indigo-50 to-purple-50"
-      }`}
-    >
-      <div className="max-w-5xl mx-auto">
-        <div
-          className={`bg-white ${
-            isModal
-              ? "overflow-hidden"
-              : "overflow-visible rounded-2xl shadow-xl"
-          }`}
-        >
-          <HookForm methods={formMethods} onSubmit={handleSave}>
+    <div ref={containerRef} className={rootClassName}>
+      <div className={shellClassName}>
+        <div className={cardClassName}>
+          <HookForm methods={formMethods} onSubmit={handleSave} formId={formId}>
             {!isModal && (
-              <div className="sticky top-2 z-30 bg-[#B23636] text-white px-4 py-3 rounded-t-2xl flex items-center justify-between shadow-lg shadow-black/10">
+              <div className="sticky top-20 sm:top-2 z-30 bg-[#B23636] text-white px-4 py-3 rounded-t-2xl flex items-center justify-between shadow-lg shadow-black/10">
                 <div className="flex items-center gap-3">
                   <BackArrowButton />
                   <h1 className="text-base font-semibold">
@@ -417,15 +372,17 @@ export default function CustomerFormBase({
                   </h1>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-white/10 hover:bg-white/20 disabled:opacity-70 transition-colors"
-                    title="Guardar"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span className="hidden sm:inline">Guardar</span>
-                  </button>
+                  {mode === "edit" && onDelete && (
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-white/10 hover:bg-white/20 transition-colors"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span className="hidden sm:inline">Eliminar</span>
+                    </button>
+                  )}
                   {mode !== "edit" && (
                     <button
                       type="button"
@@ -437,31 +394,35 @@ export default function CustomerFormBase({
                       <span className="hidden sm:inline">Nuevo</span>
                     </button>
                   )}
-                  {mode === "edit" && onDelete && (
-                    <button
-                      type="button"
-                      onClick={onDelete}
-                      className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-red-600 hover:bg-red-700 transition-colors"
-                      title="Eliminar"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span className="hidden sm:inline">Eliminar</span>
-                    </button>
-                  )}
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-red-600 hover:bg-red-700 disabled:opacity-70 transition-colors"
+                    title="Guardar"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span className="hidden sm:inline">Guardar</span>
+                  </button>
                 </div>
               </div>
             )}
 
-            <div className="p-6 sm:p-8">
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 order-2 lg:order-1">
-                  <div className="col-span-2">
+            <div className={bodyClassName}>
+              <div className={gridClassName}>
+                <div className={fieldsGridClassName}>
+                  <div className="md:col-span-2">
                     <HookFormInput<CustomerFormValues>
                       data-focus-first="true"
                       name="nombreRazon"
                       label="Nombre o Razon Social"
                       placeholder="Ingrese nombre o razon social"
-                      rules={{ required: "El nombre es obligatorio" }}
+                      rules={{ required: "El nombre es obligatorio", validate: (value) => Boolean(cleanCustomerName(String(value)).trim()) || "El nombre es obligatorio" }}
+                      onBlur={(event) => {
+                        const cleaned = cleanCustomerName(event.target.value);
+                        if (cleaned !== event.target.value) {
+                          setValue("nombreRazon", cleaned, { shouldDirty: true, shouldValidate: true });
+                        }
+                      }}
                     />
                   </div>
 
@@ -487,6 +448,11 @@ export default function CustomerFormBase({
                     inputMode="numeric"
                     maxLength={8}
                     pattern="[0-9]*"
+                    onInput={(event) => {
+                      event.currentTarget.value = event.currentTarget.value
+                        .replace(/\D/g, "")
+                        .slice(0, 8);
+                    }}
                     placeholder="Ingrese DNI"
                     rules={{
                       pattern: {
@@ -508,12 +474,6 @@ export default function CustomerFormBase({
                     name="direccionFiscal"
                     label="Direccion Fiscal"
                     placeholder="Ingrese direccion fiscal"
-                  />
-
-                  <HookFormInput<CustomerFormValues>
-                    name="direccionDespacho"
-                    label="Direccion de Despacho"
-                    placeholder="Ingrese direccion de despacho"
                   />
 
                   <HookFormInput<CustomerFormValues>
@@ -551,6 +511,15 @@ export default function CustomerFormBase({
                     disabled
                   />
 
+                  {mode === "edit" && (
+                    <HookFormInput<CustomerFormValues>
+                      name="fecha"
+                      label="Fecha de registro"
+                      placeholder="Fecha y hora de registro"
+                      disabled
+                    />
+                  )}
+
                   <HookFormSelect<CustomerFormValues>
                     name="estado"
                     label="Estado"
@@ -562,7 +531,7 @@ export default function CustomerFormBase({
                   />
                 </div>
 
-                <div className="border-t-2 border-gray-100 pt-4 order-1 lg:order-2">
+                <div className={documentPanelClassName}>
                   <div className="space-y-4">
                     <div className="flex items-center gap-6">
                       <label className="flex items-center gap-2 cursor-pointer">
@@ -602,7 +571,12 @@ export default function CustomerFormBase({
                             .replace(/\D/g, "")
                             .slice(0, documentMaxLength);
                         }}
-                        name="numeroDocumento"
+                        name="numeroDocumentoConsulta"
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                          event.preventDefault();
+                          void handleConsultarDocumento();
+                        }}
                         label="Numero de documento"
                         placeholder={
                           selectedTipoDocumento === "dni"
@@ -621,6 +595,29 @@ export default function CustomerFormBase({
                   </div>
                 </div>
               </div>
+
+              {isModal && showModalActions && (
+                <div className="mt-6 flex justify-end gap-2 border-t border-slate-200 pt-4">
+                  {mode !== "edit" && (
+                    <button
+                      type="button"
+                      onClick={handleNew}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Nuevo
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center gap-2 rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-70"
+                  >
+                    <Save className="h-4 w-4" />
+                    {isSubmitting ? "Guardando..." : "Guardar"}
+                  </button>
+                </div>
+              )}
             </div>
           </HookForm>
         </div>
@@ -628,4 +625,3 @@ export default function CustomerFormBase({
     </div>
   );
 }
-

@@ -55,6 +55,7 @@ interface DataTableProps<T extends RowData> {
   pageSizeOptions?: number[];
   stickyHeader?: boolean;
   tableMaxHeight?: string;
+  tableHeight?: string;
   globalFilterValue?: string;
   onGlobalFilterValueChange?: (value: string) => void;
   footerContent?: ReactNode;
@@ -146,6 +147,7 @@ export default function DataTable<T extends RowData>({
   pageSizeOptions = [10, 20, 50, 100],
   stickyHeader = true,
   tableMaxHeight = "65vh",
+  tableHeight,
   globalFilterValue,
   onGlobalFilterValueChange,
   footerContent,
@@ -453,7 +455,7 @@ export default function DataTable<T extends RowData>({
 
       <div
         className="hidden overflow-auto md:block"
-        style={{ maxHeight: tableMaxHeight }}
+        style={{ maxHeight: tableMaxHeight, height: tableHeight }}
       >
         <table className="w-full min-w-[38rem] border-collapse lg:min-w-[44rem]">
           <thead
