@@ -112,28 +112,126 @@ function CashForm() {
     setLoading(true); try{await request(`/${cajaId}/movimientos`,"POST",{tipo,concepto:concept.trim(),monto:value});setConcept("");setAmount("");await load();toast.success("Movimiento registrado.");}
     catch(e){setUncertain(!(e instanceof CashRequestError && e.status && e.status >= 400 && e.status < 500));toast.error(e instanceof Error?e.message:"No se confirmó el movimiento.");}finally{setLoading(false);}
   };
-  return <div className="space-y-3 p-2 sm:p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={()=>navigate("/cash_flow_control")} className="inline-flex h-10 items-center gap-2 rounded border border-slate-300 bg-white px-3 text-sm"><ArrowLeft size={16}/> Volver</button><div className="flex gap-2">{isNew ? <button disabled={loading || uncertain} onClick={()=>void open()} className="inline-flex h-10 items-center gap-2 rounded bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50"><Save size={16}/> Guardar</button> : editable && <button disabled={loading || uncertain} onClick={confirmClose} className="h-10 rounded bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Cerrar caja</button>}</div></div>
-    {failure && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{failure}</p>}
-    {uncertain && <div role="alert" className="rounded bg-amber-50 p-3 text-sm text-amber-800">Revisa el estado de la caja antes de volver a intentar. <button type="button" className="underline" onClick={()=>navigate("/cash_flow_control")}>Ir al listado</button></div>}
-    {caja && caja.estado !== "ACTIVO" && caja.esperadoCierre !== "" && Math.abs(Number(caja.esperadoCierre) - Number(caja.efectivoEsperado)) >= 0.01 && <p role="alert" className="rounded bg-amber-50 p-3 text-sm text-amber-800">Los movimientos cambiaron después del cierre. Revisa la caja antes de usar sus totales.</p>}
-    {(isNew || caja) && <div className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
-      <div className="mb-3 border-b border-slate-200 pb-2 text-sm font-bold text-slate-700">{isNew ? "Apertura de caja" : `Caja ${caja?.id}`}</div>
-      {!isNew && <div className="mb-3 flex gap-1 rounded bg-slate-100 p-1 text-sm"><button type="button" onClick={()=>setFormTab("caja")} className={`flex-1 rounded px-3 py-2 ${formTab === "caja" ? "bg-white font-semibold shadow-sm" : "text-slate-600"}`}>Caja</button><button type="button" onClick={()=>setFormTab("productos")} className={`flex-1 rounded px-3 py-2 ${formTab === "productos" ? "bg-white font-semibold shadow-sm" : "text-slate-600"}`}>Productos</button></div>}
-      {formTab === "productos" && !isNew ? <div className="overflow-x-auto rounded border border-slate-200"><table className="w-full text-sm"><thead className="bg-slate-100"><tr><th className="p-2 text-left">Descripción</th><th className="p-2 text-left">Unidad</th><th className="p-2 text-right">Cantidad</th><th className="p-2 text-right">Importe registrado</th></tr></thead><tbody>{detail?.productos.length ? detail.productos.map((p,i)=><tr key={`${p.descripcion}-${p.unidad}-${i}`} className="border-t border-slate-100"><td className="p-2">{p.descripcion}</td><td className="p-2">{p.unidad}</td><td className="p-2 text-right">{money(p.cantidad)}</td><td className="p-2 text-right">{money(p.importe)}</td></tr>) : <tr><td colSpan={4} className="p-6 text-center text-slate-500">Sin productos registrados</td></tr>}</tbody></table></div> : <>
-      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs font-semibold text-slate-700">Encargado<input readOnly value={isNew ? user?.displayName || user?.username || "" : caja?.encargado || ""} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm"/></label>
-        <label className="text-xs font-semibold text-slate-700">Sencillo<input type="number" min="0" step="0.01" readOnly={!isNew} value={isNew ? initial : caja?.montoInicial ?? ""} onChange={e=>setInitial(e.target.value)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm"/></label>
-        <label className="text-xs font-semibold text-slate-700">Estado<input readOnly value={isNew ? "ACTIVO" : caja?.estado || ""} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm"/></label>
-        <label className="text-xs font-semibold text-slate-700">Apertura<input readOnly value={caja ? dateTime(caja.fechaApertura) : "Al guardar"} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm"/></label>
+  const bills = counts.reduce((sum, value, i) => sum + (denominations[i] >= 10 ? (Number(value) || 0) * denominations[i] : 0), 0);
+  const coins = counts.reduce((sum, value, i) => sum + (denominations[i] <= 5 ? (Number(value) || 0) * denominations[i] : 0), 0);
+  const shownExpected = isNew ? Number(initial) || 0 : expected;
+  const shownDifference = counted - shownExpected;
+  const visibleMovements = detail?.movimientos.filter((movement) => movement.movimiento === tab) ?? [];
+
+  return (
+    <div className="bg-gray-50 flex flex-col overflow-visible">
+      <div className="sticky top-2 z-30 bg-[#B23636] text-white px-2 sm:px-4 py-2 flex items-center justify-between flex-shrink-0 shadow-lg shadow-black/10">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => navigate("/cash_flow_control")} aria-label="Volver" title="Volver" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/30 bg-white/10 text-white hover:bg-white/20 transition-colors">
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div role="tablist" aria-label="Secciones de caja" className="flex rounded bg-black/10 p-0.5 text-xs">
+            <button type="button" role="tab" aria-selected={formTab === "caja"} onClick={() => setFormTab("caja")} className={`rounded px-2 py-1 font-semibold ${formTab === "caja" ? "bg-white text-[#B23636]" : "text-white"}`}>Caja</button>
+            <button type="button" role="tab" aria-selected={formTab === "productos"} onClick={() => setFormTab("productos")} className={`rounded px-2 py-1 font-semibold ${formTab === "productos" ? "bg-white text-[#B23636]" : "text-white"}`}>Productos</button>
+          </div>
+        </div>
+        <div className="flex gap-1 sm:gap-2">
+          {isNew ? (
+            <button type="button" onClick={() => void open()} disabled={loading || uncertain} className="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-xs font-semibold hover:bg-red-700 disabled:opacity-50 transition-colors">
+              <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {loading ? "Guardando..." : "Guardar"}
+            </button>
+          ) : editable ? (
+            <button type="button" onClick={confirmClose} disabled={loading || uncertain} className="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-xs font-semibold hover:bg-red-700 disabled:opacity-50 transition-colors">
+              <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Cerrar caja
+            </button>
+          ) : null}
+        </div>
       </div>
-      {!isNew && caja && <><div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="rounded border border-slate-200 p-2"><table className="w-full text-xs"><thead className="bg-slate-50 text-slate-700"><tr><th className="p-2">Efectivo</th><th className="p-2">Billete / moneda</th><th className="p-2 text-right">Monto</th></tr></thead><tbody>{denominations.map((denomination,i)=><tr key={denomination} className="border-t border-slate-100"><td className="p-1"><input type="number" min="0" step="1" aria-label={`Cantidad de S/ ${money(denomination)}`} disabled={!editable || loading} value={counts[i]} onChange={e=>setCounts(previous=>previous.map((v,j)=>j===i?e.target.value:v))} className="w-full rounded border border-slate-200 px-2 py-1 text-right disabled:bg-slate-50"/></td><td className="p-1 text-center">{money(denomination)}</td><td className="p-1 text-right">{money((Number(counts[i])||0)*denomination)}</td></tr>)}</tbody></table><div className="flex justify-between rounded bg-slate-800 p-2 text-sm font-bold text-white"><span>Total contado</span><span>{hasCount ? `S/ ${money(counted)}` : "Sin arqueo"}</span></div></div>
-        <div className="space-y-2 rounded border border-slate-200 p-2"><div className="flex gap-1">{(["INGRESO","SALIDA"] as const).map(t=><button key={t} onClick={()=>setTab(t)} className={`flex-1 rounded py-1 text-xs ${tab===t?"bg-slate-800 text-white":"bg-slate-100"}`}>{t==="INGRESO"?"Ingresos":"Gastos"}</button>)}</div><div className="max-h-64 overflow-auto"><table className="w-full text-xs"><thead className="bg-slate-800 text-white"><tr><th className="p-2 text-left">Descripción</th><th className="p-2 text-right">Importe</th></tr></thead><tbody>{detail?.movimientos.filter(m=>m.movimiento===tab).map(m=><tr key={m.id} className="border-b border-slate-100"><td className="p-2">{m.concepto}</td><td className="p-2 text-right">{money(m.monto)}</td></tr>)}</tbody></table></div><div className="flex justify-between rounded bg-slate-800 p-2 text-sm font-bold text-white"><span>Efectivo esperado</span><span>S/ {money(expected)}</span></div>{editable && <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2 sm:grid-cols-2"><select value={tipo} onChange={e=>setTipo(e.target.value as "INGRESO"|"SALIDA")} aria-label="Tipo de movimiento" className="h-9 rounded border border-slate-300 px-2 text-sm"><option value="INGRESO">Ingreso</option><option value="SALIDA">Gasto</option></select><input value={concept} onChange={e=>setConcept(e.target.value)} maxLength={150} placeholder="Concepto" aria-label="Concepto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm"/><input type="number" min="0" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Monto" aria-label="Monto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm"/><button disabled={loading || uncertain} onClick={()=>void addMovement()} className="h-9 rounded bg-slate-700 text-sm text-white disabled:opacity-50">Agregar movimiento</button></div>}</div>
-      </div><div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2"><label className="text-xs font-semibold">Observaciones<textarea value={observation} onChange={e=>setObservation(e.target.value)} disabled={!editable} maxLength={1000} rows={2} className="mt-1 block w-full rounded border border-slate-300 p-2 text-sm"/></label><div className="space-y-1 text-sm"><div className="flex justify-between"><span>Tarjeta / Yape</span><span>S/ {money(caja.tarjeta)}</span></div><div className="flex justify-between"><span>Salidas</span><span>S/ {money(caja.salidas)}</span></div><div className="flex justify-between font-semibold"><span>Diferencia</span><span>{hasCount ? `S/ ${money(cashDifference)}` : "Sin arqueo"}</span></div></div></div></>}
-    </>}
-    </div>}
-  </div>;
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-2 sm:p-3">
+          {failure && <p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{failure}</p>}
+          {uncertain && <div role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">Revisa el estado de la caja antes de volver a intentar. <button type="button" className="underline" onClick={() => navigate("/cash_flow_control")}>Ir al listado</button></div>}
+          {caja && caja.estado !== "ACTIVO" && caja.esperadoCierre !== "" && Math.abs(Number(caja.esperadoCierre) - Number(caja.efectivoEsperado)) >= 0.01 && <p role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">Los movimientos cambiaron después del cierre. Revisa la caja antes de usar sus totales.</p>}
+          {!isNew && !caja && loading && <p role="status" className="p-3 text-sm text-slate-600">Cargando caja...</p>}
+          {(isNew || caja) && (formTab === "productos" ? (
+            <div className="bg-white rounded border border-gray-200 p-2">
+              {!isNew ? <div className="overflow-x-auto rounded border border-slate-200"><table className="w-full text-xs"><thead className="bg-slate-100"><tr><th className="p-2 text-left">Descripción</th><th className="p-2 text-left">Unidad</th><th className="p-2 text-right">Cantidad</th><th className="p-2 text-right">Importe registrado</th></tr></thead><tbody>{detail?.productos.length ? detail.productos.map((product, i) => <tr key={`${product.descripcion}-${product.unidad}-${i}`} className="border-t border-slate-100"><td className="p-2">{product.descripcion}</td><td className="p-2">{product.unidad}</td><td className="p-2 text-right">{money(product.cantidad)}</td><td className="p-2 text-right">{money(product.importe)}</td></tr>) : <tr><td colSpan={4} className="p-6 text-center text-slate-500">Sin productos registrados</td></tr>}</tbody></table></div> : <p className="p-6 text-center text-xs text-slate-500">Los productos aparecerán después de abrir la caja.</p>}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="bg-white rounded border border-gray-200 p-2 mb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 mb-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                    <label className="col-span-2 block text-xs font-semibold text-gray-700">Encargado
+                      <input readOnly value={isNew ? user?.displayName || user?.username || "" : caja?.encargado || ""} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md bg-slate-50" />
+                    </label>
+                    <label className="block text-xs font-semibold text-gray-700">Sencillo
+                      <input type="number" min="0" step="0.01" readOnly={!isNew} value={isNew ? initial : caja?.montoInicial ?? ""} onChange={(event) => setInitial(event.target.value)} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" />
+                    </label>
+                    <label className="block text-xs font-semibold text-gray-700">Estado
+                      <select disabled value={isNew ? "ACTIVO" : caja?.estado || ""} className={`mt-1 w-full px-2 py-1.5 border rounded-md outline-none text-center font-medium text-xs ${isNew || caja?.estado === "ACTIVO" ? "bg-green-50 text-green-700 border-green-200" : "bg-red-50 text-red-700 border-red-200"}`}>
+                        <option value="ACTIVO">ACTIVO</option><option value="CERRADA">CERRADA</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 mb-3">
+                    <label className="block text-xs font-semibold text-gray-700">Apertura<input readOnly value={caja ? dateTime(caja.fechaApertura) : "Pendiente"} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" /></label>
+                    <label className="block text-xs font-semibold text-gray-700">Cierre<input readOnly value={caja?.fechaCierre ? dateTime(caja.fechaCierre) : "Pendiente"} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" /></label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <div className="bg-white rounded border border-gray-200 p-2">
+                  <div className="border border-gray-200 rounded overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs table-fixed min-w-[280px]">
+                        <thead className="bg-slate-50 text-slate-700 border-b border-gray-200"><tr><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Efectivo</th><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Billete</th><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Monto</th></tr></thead>
+                        <tbody className="divide-y divide-gray-100">{denominations.map((denomination, i) => (
+                          <tr key={denomination} className="hover:bg-slate-50">
+                            <td className="py-0.5 px-2 w-1/3"><input type="number" min="0" step="1" aria-label={`Cantidad de S/ ${money(denomination)}`} disabled={!editable || loading} title={isNew ? "Disponible después de abrir la caja" : undefined} value={counts[i]} onChange={(event) => setCounts((previous) => previous.map((value, index) => index === i ? event.target.value : value))} className="w-full min-w-0 px-1 py-0.5 border border-gray-200 rounded text-center focus:border-slate-500 focus:outline-none text-xs disabled:bg-slate-50" /></td>
+                            <td className="py-0.5 px-2 text-right text-gray-700 text-xs w-1/3">{money(denomination)}</td>
+                            <td className="py-0.5 px-2 text-right font-semibold text-slate-800 text-xs w-1/3">{money((Number(counts[i]) || 0) * denomination)}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                    <div className="bg-slate-800 text-white p-2 rounded"><div className="flex justify-between items-center gap-2"><span className="text-xs font-medium">Total</span><span className="text-base sm:text-lg font-bold whitespace-nowrap">{!isNew && !hasCount ? "Sin arqueo" : `S/ ${money(counted)}`}</span></div></div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded border border-gray-200 p-2">
+                  <div className="flex gap-1 mb-2">{(["INGRESO", "SALIDA"] as const).map((kind) => <button type="button" key={kind} onClick={() => setTab(kind)} className={`flex-1 py-1 text-xs rounded font-medium ${tab === kind ? "bg-slate-800 text-white" : "bg-gray-100 text-gray-700"}`}>{kind === "INGRESO" ? "Ingresos" : "Gastos"}</button>)}</div>
+                  <div className="mb-2 h-[min(40vh,282px)] min-h-[180px] overflow-y-auto overflow-x-auto rounded border border-gray-200">
+                    <div className="flex h-full min-w-[280px] flex-col text-xs">
+                      <div className="grid grid-cols-[minmax(0,1fr)_7rem] bg-slate-800 text-white"><div className="px-2 py-1 text-left font-medium">Descripción</div><div className="border-l border-slate-500 px-2 py-1 text-right font-medium whitespace-nowrap">Importe</div></div>
+                      <div className="flex min-h-0 flex-1 flex-col">
+                        {tab === "INGRESO" && <div className="grid grid-cols-[minmax(0,1fr)_7rem] bg-white"><div className="break-words px-2 py-1">SENCILLO</div><div className="border-l border-slate-300 px-2 py-1 text-right font-medium whitespace-nowrap">{money(isNew ? initial : caja?.montoInicial)}</div></div>}
+                        {visibleMovements.map((movement, index) => <div key={movement.id} className={`grid grid-cols-[minmax(0,1fr)_7rem] ${index % 2 === 0 ? "bg-white" : "bg-gray-50"}`}><div className="break-words px-2 py-1">{movement.concepto}</div><div className="border-l border-slate-300 px-2 py-1 text-right font-medium whitespace-nowrap">{money(movement.monto)}</div></div>)}
+                        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_7rem]"><div /><div className="border-l border-slate-300" /></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-slate-800 text-white p-2 rounded"><div className="flex justify-between items-center gap-2"><span className="text-xs font-medium">Efectivo en Caja</span><span className="text-base sm:text-lg font-bold whitespace-nowrap">S/ {money(shownExpected)}</span></div></div>
+                  {editable && <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2 sm:grid-cols-2"><select value={tipo} onChange={(event) => setTipo(event.target.value as "INGRESO" | "SALIDA")} aria-label="Tipo de movimiento" className="h-9 rounded border border-slate-300 px-2 text-sm"><option value="INGRESO">Ingreso</option><option value="SALIDA">Gasto</option></select><input value={concept} onChange={(event) => setConcept(event.target.value)} maxLength={150} placeholder="Concepto" aria-label="Concepto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm" /><input type="number" min="0" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Monto" aria-label="Monto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm" /><button type="button" disabled={loading || uncertain} onClick={() => void addMovement()} className="h-9 rounded bg-slate-700 text-sm text-white disabled:opacity-50">Agregar movimiento</button></div>}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <div className="bg-white rounded border border-gray-200 p-2"><div className="space-y-1.5 text-xs">
+                  <div className="flex items-center gap-2"><span className="text-xs font-bold text-slate-800 w-24 sm:w-28 flex-shrink-0">Tot. Billetes:</span><input disabled value={`S/ ${money(bills)}`} className="flex-1 px-2 py-1 border rounded text-right font-semibold text-slate-800 bg-white text-xs" /></div>
+                  <div className="flex items-center gap-2"><span className="text-xs font-bold w-24 sm:w-28 flex-shrink-0">Tot. Sencillo:</span><input disabled value={`S/ ${money(coins)}`} className="flex-1 px-2 py-1 border rounded text-right font-semibold text-slate-800 bg-gray-50 text-xs" /></div>
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-2"><label htmlFor="cash-observations" className="text-xs font-bold text-slate-800 sm:w-28 flex-shrink-0">Observaciones:</label><textarea id="cash-observations" value={observation} onChange={(event) => setObservation(event.target.value)} readOnly={!editable} title={isNew ? "Disponible después de abrir la caja" : undefined} maxLength={1000} rows={2} placeholder="Escriba sus observaciones..." className="flex-1 px-2 py-1 text-xs border border-gray-300 rounded focus:border-slate-500 focus:outline-none w-full" /></div>
+                </div></div>
+                <div className="bg-white rounded border border-gray-200 p-2"><div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700">Ingresos:</span><div className="w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white">S/ {money(caja?.ingresos)}</div></div>
+                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700">Tarjeta / Yape:</span><div className="w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white">S/ {money(caja?.tarjeta)}</div></div>
+                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700 flex-shrink-0">Salidas:</span><div className="w-28 sm:w-32 px-2 py-1 bg-red-500 text-white rounded text-right font-bold">S/ {money(caja?.salidas)}</div></div>
+                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700 flex-shrink-0">Diferencial:</span><div className={`w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white ${shownDifference < 0 ? "text-red-600" : shownDifference > 0 ? "text-blue-700" : "text-slate-800"}`}>{!isNew && !hasCount ? "Sin arqueo" : `S/ ${money(shownDifference)}`}</div></div>
+                </div></div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 export function CashFlowWebList() { return <CashList/>; }
 export function CashFlowWebForm() { return <CashForm/>; }
