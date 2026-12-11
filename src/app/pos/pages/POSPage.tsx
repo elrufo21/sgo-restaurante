@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useLocation, useParams } from "react-router";
 import { useForm } from "react-hook-form";
 import {
   ShoppingCart,
@@ -10,6 +10,8 @@ import {
 import { SaleProductCatalog } from "@/app/sales/components/SaleProductCatalog";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
 import SearchInput from "@/components/inputs/SearchInput";
+import { BackArrowButton } from "@/components/common/BackArrowButton";
+import type { TicketDocumentProps } from "@/components/Ticket";
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormAutocomplete } from "@/components/forms/HookFormAutocomplete";
 import { HookFormInput } from "@/components/forms/HookFormInput";
@@ -34,6 +36,8 @@ import {
   roundCurrency,
   validateSaleMonetarySummary,
 } from "@/shared/helpers/saleMonetary";
+
+const SaleNotePdfPanel = lazy(() => import("@/app/pos/pages/SaleNotePdfPanel"));
 
 interface MesaReadyToChargeApi {
   idMesa?: unknown;
@@ -646,6 +650,8 @@ const POSPage = () => {
   const [viewTotal, setViewTotal] = useState(0);
   const [loadingView, setLoadingView] = useState(false);
   const [viewError, setViewError] = useState("");
+  const [viewTab, setViewTab] = useState<"detail" | "pdf">("detail");
+  const [viewReceipt, setViewReceipt] = useState<Record<string, unknown> | null>(null);
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
@@ -873,6 +879,8 @@ const POSPage = () => {
     setViewItems([]);
     setViewTotal(0);
     setViewError("");
+    setViewReceipt(null);
+    setViewTab("detail");
     setShowCatalog(false);
     paymentFormMethods.reset();
     if (!id) {
@@ -892,7 +900,11 @@ const POSPage = () => {
         }
         const doc = normalizeText(header.notaDocu).toUpperCase();
         const type = doc.includes("FACTURA") ? "01" : doc.includes("PROFORMA") ? "101" : "03";
-        const mapped = (detail as NotaDetalleApi[]).map(mapNotaDetalleToPosItem);
+        const mapped = (detail as NotaDetalleApi[]).map((line) => {
+          const item = mapNotaDetalleToPosItem(line);
+          const savedPrice = Number(line.detallePrecio ?? line.precioUnitario ?? line.precio ?? line.detalleCosto ?? 0);
+          return { ...item, precio: Number.isFinite(savedPrice) ? savedPrice : 0 };
+        });
         const detailTotal = mapped.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
         const documentTotal = Number(header.notaTotal ?? 0);
         const pricesExcludeIgv = type !== "101" && documentTotal > 0 &&
@@ -902,6 +914,7 @@ const POSPage = () => {
           mapped.forEach((item) => { item.precio = roundCurrency(item.precio * 1.18); });
         }
         setViewItems(mapped);
+        setViewReceipt(header);
         setViewTotal(Number(header.notaPagar ?? header.notaTotal ?? 0) || 0);
         paymentFormMethods.reset({
           docTypeCode: type,
@@ -1575,6 +1588,37 @@ const POSPage = () => {
     });
   };
 
+  const ticketForViewedSale = useMemo<TicketDocumentProps | null>(() => {
+    if (!isReadOnly || !viewReceipt || !viewItems.length || !user) return null;
+    const companyId = toPositiveInt(viewReceipt.companiaId, 0);
+    if (!companyId || companyId !== toPositiveInt(user.companyId, 0)) return null;
+    const date = normalizeText(viewReceipt.notaFecha);
+    const emissionDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00` : date;
+    if (!emissionDate || Number.isNaN(new Date(emissionDate).getTime())) return null;
+    const document = normalizeText(viewReceipt.notaDocu).toUpperCase();
+    const docType = document.includes("FACTURA") ? "factura" : document.includes("BOLETA") ? "boleta" : document.includes("PROFORMA") ? "proforma" : null;
+    if (!docType) return null;
+    return {
+      consultationCopy: true,
+      emissionDate,
+      status: normalizeText(viewReceipt.notaEstado),
+      clientName: normalizeText(viewReceipt.clienteNombre),
+      clientId: normalizeText(docType === "factura" ? viewReceipt.clienteRuc : viewReceipt.clienteDni),
+      clientAddress: normalizeText(viewReceipt.notaDireccion),
+      docType,
+      paymentMethod: normalizeText(viewReceipt.notaFormaPago),
+      items: viewItems,
+      totals: { subTotal: viewTotal, total: viewTotal, itemCount: viewItems.reduce((sum, item) => sum + item.cantidad, 0) },
+      summary: { total: viewTotal },
+      documentNumber: [viewReceipt.notaSerie, viewReceipt.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"),
+      noteId: viewNoteId,
+      companyName: user.companyCommercialName || user.companyName,
+      companyRuc: user.companyRuc,
+      companyAddress: user.companySunatAddress,
+      companyDistrict: user.companyUbigeoName,
+    };
+  }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, viewTotal]);
+
   const handleRemoveCartItem = (key: number) => {
     if (isTableOrderCartLocked) {
       toast.error("El pedido de mesa no se puede eliminar desde cobro.");
@@ -1603,14 +1647,23 @@ const POSPage = () => {
   return (
     <div className="min-w-0 space-y-3">
     {isReadOnly && (
-      <div className="flex items-center justify-between gap-3">
-        <Link to="/sales/order_notes" className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Volver a notas</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <BackArrowButton fallbackTo="/sales/order_notes" title="Volver a notas" ariaLabel="Volver a notas" className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" />
+          <div role="tablist" aria-label="Vista de la nota" className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+            <button type="button" role="tab" aria-selected={viewTab === "detail"} onClick={() => setViewTab("detail")} className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "detail" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Detalle</button>
+            <button type="button" role="tab" aria-selected={viewTab === "pdf"} onClick={() => setViewTab("pdf")} className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "pdf" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}>PDF</button>
+          </div>
+        </div>
         <span className="text-sm font-medium text-slate-600">Venta {viewNoteId} · Solo lectura</span>
       </div>
     )}
     {loadingView && <p role="status" className="text-sm text-slate-600">Cargando venta…</p>}
     {viewError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{viewError}</p>}
-    <fieldset disabled={savingSale || isReadOnly || loadingView} className="min-w-0 space-y-6">
+    {isReadOnly && viewTab === "pdf" && !loadingView && !viewError && (ticketForViewedSale ? (
+      <Suspense fallback={<p role="status" className="text-sm text-slate-600">Cargando visor PDF...</p>}><SaleNotePdfPanel ticket={ticketForViewedSale} /></Suspense>
+    ) : <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">No se puede generar la copia: verifica que la venta tenga productos, fecha y tipo de documento válidos, y pertenezca a la empresa de la sesión.</p>)}
+    {(!isReadOnly || viewTab === "detail") && <fieldset disabled={savingSale || isReadOnly || loadingView} className="min-w-0 space-y-6">
       <section className="space-y-4">
         {!isReadOnly && (
         <div className="flex flex-wrap justify-end gap-2">
@@ -1848,7 +1901,7 @@ const POSPage = () => {
           </aside>
         </div>
       </section>
-    </fieldset>
+    </fieldset>}
     </div>
   );
 };

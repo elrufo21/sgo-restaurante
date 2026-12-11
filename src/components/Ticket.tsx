@@ -7,11 +7,11 @@ import {
   Image,
 } from "@react-pdf/renderer";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PosCartItem, PosTotals } from "@/app/pos/types/pos";
 import { generateTicketQrBase64 } from "@/components/ticketQr";
 
-type TicketDocumentProps = {
+export type TicketDocumentProps = {
   clientName?: string;
   clientId?: string;
   clientAddress?: string;
@@ -34,6 +34,9 @@ type TicketDocumentProps = {
     total?: number;
   };
   preGeneratedQrBase64?: string;
+  emissionDate?: string;
+  consultationCopy?: boolean;
+  status?: string;
 };
 
 const AUTH_STORAGE_KEY = "sgo.auth.session";
@@ -391,6 +394,9 @@ const TicketDocument = ({
   companyDistrict,
   summary,
   preGeneratedQrBase64,
+  emissionDate: storedEmissionDate,
+  consultationCopy = false,
+  status,
 }: TicketDocumentProps) => {
   const [generatedQrBase64, setGeneratedQrBase64] = useState("");
   const companyPhoneFromStorage = useMemo(() => readCompanyPhoneFromStorage(), []);
@@ -427,8 +433,8 @@ const TicketDocument = ({
       : fallbackTotal;
     const docLabel = docType === "factura" ? "RUC" : "DNI";
     const clientDoc =
-      clientId?.trim() || (docLabel === "RUC" ? "00000000000" : "00000000");
-    const now = new Date();
+      clientId?.trim() || (consultationCopy ? "-" : docLabel === "RUC" ? "00000000000" : "00000000");
+    const now = storedEmissionDate ? new Date(storedEmissionDate) : new Date();
     const emissionDate = now.toLocaleDateString("es-PE");
     const emissionDateISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const amountInWords = numberToWords(safeTotal, "SOLES");
@@ -436,7 +442,7 @@ const TicketDocument = ({
     const qrDocTypeCode =
       docType === "factura" ? "01" : docType === "boleta" ? "03" : "";
     const qrClientDocTypeCode = docType === "factura" ? "06" : "01";
-    const qrData = qrDocTypeCode
+    const qrData = qrDocTypeCode && !consultationCopy
       ? [
           companyRuc?.trim() || "20601070155",
           qrDocTypeCode,
@@ -458,15 +464,15 @@ const TicketDocument = ({
     return {
       isFactura: docType === "factura",
       isProforma: docType === "proforma",
-      logo: "/LogoManuel.png",
+      logo: consultationCopy ? "" : "/LogoManuel.png",
       qrData,
-      companyName: companyName?.trim() || "CONSORCIO FERRETERO ROSITA E.I.R.L.",
-      ruc: companyRuc?.trim() || "20601070155",
-      address: companyAddress?.trim() || "Calle 2 Mz B Lote 1",
-      district: companyDistrict?.trim() || "LIMA",
+      companyName: companyName?.trim() || (consultationCopy ? "-" : "CONSORCIO FERRETERO ROSITA E.I.R.L."),
+      ruc: companyRuc?.trim() || (consultationCopy ? "-" : "20601070155"),
+      address: companyAddress?.trim() || (consultationCopy ? "-" : "Calle 2 Mz B Lote 1"),
+      district: companyDistrict?.trim() || (consultationCopy ? "-" : "LIMA"),
       phones:
         companyPhoneFromStorage ||
-        "Telef: 607-1883 / 943-296-081 / 944-284-915",
+        (consultationCopy ? "" : "Telef: 607-1883 / 943-296-081 / 944-284-915"),
       documentType:
         docType === "factura"
           ? "FACTURA ELECTRONICA"
@@ -477,7 +483,7 @@ const TicketDocument = ({
       emissionDate,
       currency: "SOLES",
       paymentMethod: paymentMethod ?? "AL CONTADO",
-      clientName: clientName || "Ultimo cliente",
+      clientName: clientName || (consultationCopy ? "-" : "Ultimo cliente"),
       clientAddress: clientAddress?.trim() || "-",
       clientDNI: clientDoc,
       clientDocLabel: docLabel,
@@ -507,7 +513,9 @@ const TicketDocument = ({
       total: safeTotal,
       son: amountInWords,
       authorization:
-        docType === "proforma"
+        consultationCopy
+          ? "Copia de consulta. No sustituye el comprobante electrónico."
+          : docType === "proforma"
           ? "Nota: No es comprobante de pago, canjear por Boleta o Factura"
           : `Autorizado mediante Resolución de Intendencia SUNAT 0180050003180. Representación impresa de la ${docLabelForAuthorization} Electrónica. Consulta tu comprobante en: https://www.nubefact.com/buscar`,
       id: normalizedNoteId || "396548",
@@ -528,6 +536,8 @@ const TicketDocument = ({
     companyDistrict,
     companyPhoneFromStorage,
     summary,
+    storedEmissionDate,
+    consultationCopy,
   ]);
 
   useEffect(() => {
@@ -570,6 +580,10 @@ const TicketDocument = ({
         <Text style={styles.ticketNumber}>{ticketData.documentNumber}</Text>
 
         <View style={styles.divider} />
+
+        {String(status ?? "").trim().toUpperCase().startsWith("ANULAD") && (
+          <Text style={{ textAlign: "center", fontSize: 12, fontWeight: "bold" }}>ANULADO</Text>
+        )}
 
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Fecha Emision</Text>
@@ -627,7 +641,7 @@ const TicketDocument = ({
 
         <View style={styles.divider} />
 
-        {!ticketData.isProforma && (
+        {!ticketData.isProforma && !consultationCopy && (
           <>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>OP.GRAVADA :</Text>
