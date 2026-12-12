@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router";
 import {
@@ -270,9 +270,9 @@ const PaymentPage = () => {
     "03" | "01" | "101",
     { docu: string; serie: string; label: string }
   > = {
-    "03": { docu: "BOLETA", serie: "BA01", label: "Boleta" },
-    "01": { docu: "FACTURA", serie: "FA01", label: "Factura" },
-    "101": { docu: "PROFORMA V", serie: "0001", label: "Proforma V" },
+    "03": { docu: "BOLETA", serie: "BA01", label: "BOLETA" },
+    "01": { docu: "FACTURA", serie: "FA01", label: "FACTURA" },
+    "101": { docu: "PROFORMA V", serie: "0001", label: "PROFORMA V" },
   };
 
   const isPdfEnabled = !isMobileViewport;
@@ -3450,9 +3450,9 @@ const PaymentPage = () => {
           label="Tipo de documento"
           disabled={formLocked}
           options={[
-            { value: "101", label: "Proforma V" },
-            { value: "03", label: "Boleta" },
-            { value: "01", label: "Factura" },
+            { value: "101", label: "PROFORMA V" },
+            { value: "03", label: "BOLETA" },
+            { value: "01", label: "FACTURA" },
           ]}
         />
         <HookFormSelect
@@ -3465,10 +3465,10 @@ const PaymentPage = () => {
             });
           }}
           options={[
-            { value: "EFECTIVO", label: "Efectivo" },
-            { value: "TARJETA", label: "Tarjeta" },
-            { value: "TRANSFERENCIA", label: "Transferencia" },
-            { value: "YAPE", label: "Yape" },
+            { value: "EFECTIVO", label: "EFECTIVO" },
+            { value: "TARJETA", label: "TARJETA" },
+            { value: "TRANSFERENCIA", label: "TRANSFERENCIA" },
+            { value: "YAPE", label: "YAPE" },
           ]}
         />
         <HookFormAutocomplete

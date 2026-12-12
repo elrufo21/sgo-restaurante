@@ -3,6 +3,7 @@ import { useLocation, useParams } from "react-router";
 import { useForm } from "react-hook-form";
 import {
   ShoppingCart,
+  PackageSearch,
   RotateCcw,
   Trash2,
   UserPlus,
@@ -30,6 +31,7 @@ import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
+import { dateForInput } from "@/shared/helpers/formatDate";
 import {
   buildSaleMonetarySummary,
   normalizeSunatUnitCode,
@@ -132,11 +134,13 @@ type PosPaymentDraft = {
 };
 
 type PosPaymentFormValues = PosPaymentDraft & {
+  issueDate: string;
   correlativeDisplay: string;
   paymentDeposit: string;
   paymentCash: string;
   otherDocument: string;
   customerEmail: string;
+  deliveryAddress: string;
 };
 
 type PosCatalogProduct = Product & {
@@ -689,11 +693,13 @@ const POSPage = () => {
       customerId: "",
       bankEntity: "-",
       nroOperacion: "",
+      issueDate: getLocalDateISO(),
       correlativeDisplay: "",
       paymentDeposit: "",
       paymentCash: "",
       otherDocument: "",
       customerEmail: "",
+      deliveryAddress: "",
     },
   });
   const {
@@ -924,11 +930,13 @@ const POSPage = () => {
           customerId: normalizeText(type === "01" ? header.clienteRuc : header.clienteDni),
           bankEntity: normalizeText(header.entidadBancaria, "-"),
           nroOperacion: normalizeText(header.nroOperacion),
+          issueDate: dateForInput(normalizeText(header.notaFecha)),
           correlativeDisplay: [header.notaSerie, header.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"),
           paymentDeposit: "",
           paymentCash: "",
           otherDocument: normalizeText(type === "01" ? header.clienteDni : header.clienteRuc),
           customerEmail: normalizeText(header.clienteCorreo),
+          deliveryAddress: normalizeText(header.notaDireccion),
         });
       } catch (error) {
         if (active) setViewError("No se pudo cargar la venta. Intenta nuevamente.");
@@ -1011,6 +1019,7 @@ const POSPage = () => {
     if (!option) {
       setPaymentFormValue("customerName", "", { shouldDirty: true });
       setPaymentFormValue("customerId", "", { shouldDirty: true });
+      setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
       setPaymentFormValue("clienteId", null, { shouldDirty: true });
       return;
     }
@@ -1021,6 +1030,7 @@ const POSPage = () => {
       if (hasRuc) setPaymentFormValue("docTypeCode", "01", { shouldDirty: true });
       setPaymentFormValue("customerName", foundClient.nombreRazon, { shouldDirty: true });
       setPaymentFormValue("customerId", hasRuc || docTypeCode === "01" ? foundClient.ruc : foundClient.dni, { shouldDirty: true });
+      setPaymentFormValue("deliveryAddress", foundClient.direccionDespacho ?? "", { shouldDirty: true });
       setPaymentFormValue("clienteId", foundClient.id, { shouldDirty: true });
       return;
     }
@@ -1052,6 +1062,7 @@ const POSPage = () => {
       setPaymentFormValue("customerName", "", { shouldDirty: true });
       setPaymentFormValue("customerId", "", { shouldDirty: true });
       setPaymentFormValue("clienteId", null, { shouldDirty: true });
+      setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
       return;
     }
 
@@ -1312,7 +1323,7 @@ const POSPage = () => {
 
     if (requiresBankSelection) {
       const bankEntity = normalizeText(paymentDraft.bankEntity, "-");
-      if (bankEntity === "-") {
+      if (["-", "(SELECCIONE)"].includes(bankEntity)) {
         toast.error("Selecciona entidad bancaria.");
         return false;
       }
@@ -1354,6 +1365,11 @@ const POSPage = () => {
 
   const confirmSale = async () => {
     if (savingSaleRef.current || loadingMesaOrder || saleOutcomeUnknown) return;
+    const issueDate = getPaymentFormValues("issueDate");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate) || Number.isNaN(Date.parse(`${issueDate}T00:00:00`))) {
+      toast.error("Selecciona una fecha de emisión válida.");
+      return;
+    }
     if (!items.length) {
       toast.error("Agrega productos al carrito.");
       return;
@@ -1444,10 +1460,12 @@ const POSPage = () => {
       notaId: 0,
       notaDocu: documentConfig.docu,
       clienteId: Number(paymentDraft.clienteId) || 1,
-      notaFecha: `${getLocalDateISO(now)}T00:00:00`,
+      notaFecha: `${issueDate}T00:00:00`,
       notaUsuario: user?.displayName || user?.username || "USUARIO",
       notaFormaPago: paymentDraft.paymentMethod,
       notaCondicion: "ALCONTADO",
+      notaDireccion: normalizeText(getPaymentFormValues("deliveryAddress")),
+      notaTelefono: clients.find((client) => client.id === Number(paymentDraft.clienteId))?.telefonoMovil ?? "",
       notaDias: 1,
       notaFechaPago: now.toISOString(),
       notaSubtotal: monetary.subtotalWithoutIgv,
@@ -1522,6 +1540,7 @@ const POSPage = () => {
       setSelectedMesaOrderId("");
       setProductSearch("");
       paymentFormMethods.reset();
+      setPaymentFormValue("issueDate", getLocalDateISO());
       setShowCatalog(true);
       void fetchMesasReadyToCharge(true);
       const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(String(record?.aceptado ?? "").trim().toLowerCase()) || ["0", "0000"].includes(String(record?.cod_sunat ?? "").trim());
@@ -1548,6 +1567,7 @@ const POSPage = () => {
     setPaymentFormValue("customerId", selectedType === "01" ? client.ruc ?? "" : client.dni ?? "", { shouldDirty: true });
     setPaymentFormValue("otherDocument", selectedType === "01" ? client.dni ?? "" : client.ruc ?? "", { shouldDirty: true });
     setPaymentFormValue("customerEmail", client.email ?? "", { shouldDirty: true });
+    setPaymentFormValue("deliveryAddress", client.direccionDespacho ?? "", { shouldDirty: true });
     setPaymentFormValue("clienteId", client.id, { shouldDirty: true });
   };
 
@@ -1580,6 +1600,7 @@ const POSPage = () => {
             setPaymentFormValue("clienteId", null);
             setPaymentFormValue("customerName", "");
             setPaymentFormValue("customerId", "");
+            setPaymentFormValue("deliveryAddress", "");
           }
           toast.success("Cliente eliminado correctamente.");
           return true;
@@ -1634,6 +1655,7 @@ const POSPage = () => {
     setSelectedMesaOrderId("");
     setProductSearch("");
     paymentFormMethods.reset();
+    setPaymentFormValue("issueDate", getLocalDateISO());
     setShowCatalog(true);
     productSearchRef.current?.focus();
     try {
@@ -1666,7 +1688,21 @@ const POSPage = () => {
     {(!isReadOnly || viewTab === "detail") && <fieldset disabled={savingSale || isReadOnly || loadingView} className="min-w-0 space-y-6">
       <section className="space-y-4">
         {!isReadOnly && (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-72">
+            <div className="border-r border-slate-100 px-3 py-1 text-right">
+              <div className="text-[10px] font-semibold uppercase text-slate-400">Efectivo</div>
+              <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? totalAPagar : 0)}</div>
+            </div>
+            <div className="border-r border-slate-100 px-3 py-1 text-right">
+              <div className="text-[10px] font-semibold uppercase text-slate-400">Depósito</div>
+              <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? 0 : totalAPagar)}</div>
+            </div>
+            <div className="px-3 py-1 text-right">
+              <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
+              <div className="text-sm font-semibold text-slate-900">{formatMoney(totalAPagar)}</div>
+            </div>
+          </div>
           <button
             type="button"
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
@@ -1719,6 +1755,21 @@ const POSPage = () => {
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (showCatalog) {
+                    showCart();
+                  } else {
+                    setShowCatalog(true);
+                    productSearchRef.current?.focus({ preventScroll: true });
+                  }
+                }}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {showCatalog ? <ShoppingCart className="h-4 w-4" /> : <PackageSearch className="h-4 w-4" />}
+                {showCatalog ? "Carrito" : "Productos"}
+              </button>
             </div>}
             {showCatalog ? (
               <SaleProductCatalog
@@ -1791,9 +1842,9 @@ const POSPage = () => {
                       label="Documento"
                       disabled={isReadOnly}
                       options={[
-                        { value: "101", label: "Proforma V" },
-                        { value: "03", label: "Boleta" },
-                        { value: "01", label: "Factura" },
+                        { value: "101", label: "PROFORMA V" },
+                        { value: "03", label: "BOLETA" },
+                        { value: "01", label: "FACTURA" },
                       ]}
                     />
                     <HookFormInput name="correlativeDisplay" label="Correlativo" placeholder="Se asigna al confirmar" disabled />
@@ -1806,24 +1857,28 @@ const POSPage = () => {
                       label="Forma pago"
                       disabled={isReadOnly}
                       options={[
-                        { value: "EFECTIVO", label: "Efectivo" },
-                        { value: "TARJETA", label: "Tarjeta" },
-                        { value: "TRANSFERENCIA", label: "Transferencia" },
-                        { value: "YAPE", label: "Yape" },
+                        { value: "EFECTIVO", label: "EFECTIVO" },
+                        { value: "TARJETA", label: "TARJETA" },
+                        { value: "TRANSFERENCIA", label: "TRANSFERENCIA" },
+                        { value: "YAPE", label: "YAPE" },
                         ...(isReadOnly && !["EFECTIVO", "TARJETA", "TRANSFERENCIA", "YAPE"].includes(paymentMethod)
                           ? [{ value: paymentMethod, label: paymentMethod }]
                           : []),
                       ]}
                     />
+                      <HookFormInput name="issueDate" label="Fecha de emisión" type="date" disabled />
                       <HookFormSelect
                         name="bankEntity"
                         label="Entidad"
                         disabled={isReadOnly || paymentMethod === "EFECTIVO" || paymentMethod === "TARJETA"}
                         options={[
                           { value: "-", label: "-" },
+                          { value: "(SELECCIONE)", label: "(SELECCIONE)" },
                           { value: "BCP", label: "BCP" },
                           { value: "INTERBANK", label: "INTERBANK" },
-                          { value: "CONTINENTAL", label: "CONTINENTAL" },
+                          { value: "SCOTIABANK", label: "SCOTIABANK" },
+                          { value: "BBVA", label: "BBVA" },
+                          ...(isReadOnly && bankEntity === "CONTINENTAL" ? [{ value: "CONTINENTAL", label: "CONTINENTAL" }] : []),
                         ]}
                       />
                       <HookFormInput
@@ -1840,44 +1895,14 @@ const POSPage = () => {
                   <div className="h-px bg-slate-100" />
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cliente</p>
                   <div className="grid grid-cols-2 items-end gap-2">
-                  <HookFormAutocomplete
-                    name="customerName"
-                    disabled={isReadOnly}
-                    className="!mt-1"
-                    label="Cliente"
-                    placeholder="Seleccionar cliente"
-                    options={
-                      docTypeCode === "01"
-                        ? facturaClientOptions
-                        : clientOptions
-                    }
-                    syncInputToValue
-                    filterOptions={(_, state) => searchSaleClients(clientSearchIndex, docTypeCode === "01" ? "invoiceName" : "name", state.inputValue).map(({client}) => ({ value: client.nombreRazon, label: client.nombreRazon, dni: client.dni, ruc: client.ruc, id: client.id }))}
-                    onInputBlur={ensureExistingCustomerByName}
-                    onOptionSelected={(option) =>
-                      handleCustomerOptionSelected(
-                        option as CustomerOption | null,
-                      )
-                    }
-                  />
-                  {!isReadOnly && <button
-                    type="button"
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
-                    onClick={handleOpenCreateClientModal}
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    Agregar
-                  </button>}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <HookFormInput name={docTypeCode === "01" ? "otherDocument" : "customerId"} label="DNI" disabled />
+                    {docTypeCode !== "01" ? <HookFormInput name="customerId" label="DNI" disabled /> :
                     <HookFormAutocomplete
-                      name={docTypeCode === "01" ? "customerId" : "otherDocument"}
+                      name="customerId"
                       disabled={isReadOnly}
                       className="!mt-1"
                       label="RUC"
                       placeholder="RUC"
-                      options={docTypeCode === "01" ? facturaRucOptions : rucOptions}
+                      options={facturaRucOptions}
                       syncInputToValue
                       onOptionSelected={(option) => handleCustomerOptionSelected(option as CustomerOption | null)}
                       onInputBlur={({inputValue}) => {
@@ -1887,14 +1912,36 @@ const POSPage = () => {
                         if (matches.length === 1) handleCustomerOptionSelected({ value: ruc, label: ruc, id: matches[0].id });
                         else if (matches.length === 0) {
                           toast.error("El RUC no está registrado. Agrega o selecciona un cliente.");
-                          setPaymentFormValue(docTypeCode === "01" ? "customerId" : "otherDocument", "", { shouldDirty: true });
+                          setPaymentFormValue("customerId", "", { shouldDirty: true });
                           setPaymentFormValue("clienteId", null, { shouldDirty: true });
                           setPaymentFormValue("customerName", "", { shouldDirty: true });
+                          setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
                         } else toast.error("Hay más de un cliente con ese RUC. Selecciona el cliente por nombre.");
                       }}
-                    />
+                    />}
+                  {!isReadOnly && <button
+                    type="button"
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    onClick={handleOpenCreateClientModal}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Agregar
+                  </button>}
                   </div>
+                  <HookFormAutocomplete
+                    name="customerName"
+                    disabled={isReadOnly}
+                    className="!mt-1"
+                    label="Cliente"
+                    placeholder="Seleccionar cliente"
+                    options={docTypeCode === "01" ? facturaClientOptions : clientOptions}
+                    syncInputToValue
+                    filterOptions={(_, state) => searchSaleClients(clientSearchIndex, docTypeCode === "01" ? "invoiceName" : "name", state.inputValue).map(({client}) => ({ value: client.nombreRazon, label: client.nombreRazon, dni: client.dni, ruc: client.ruc, id: client.id }))}
+                    onInputBlur={ensureExistingCustomerByName}
+                    onOptionSelected={(option) => handleCustomerOptionSelected(option as CustomerOption | null)}
+                  />
                   <HookFormInput name="customerEmail" label="Correo" type="email" disabled />
+                  <HookFormInput name="deliveryAddress" label="Dirección de despacho" placeholder="Dirección para delivery" disabled={isReadOnly} />
                 </HookForm>
 
               </div>

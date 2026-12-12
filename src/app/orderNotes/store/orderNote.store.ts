@@ -61,19 +61,10 @@ const toNumber = (value: unknown, fallback = 0) => {
 const formatDateForList = (rawValue: unknown) => {
   const raw = String(rawValue ?? "").trim();
   if (!raw) return "-";
-  if (dateLikePattern.test(raw) && raw.includes("/")) return raw;
-
-  const dateTimeIsoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})T/);
-  if (dateTimeIsoMatch) {
-    const [, year, month, day] = dateTimeIsoMatch;
-    return `${day}/${month}/${year}`;
-  }
-
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoMatch) {
-    const [, year, month, day] = isoMatch;
-    return `${day}/${month}/${year}`;
-  }
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?))?/);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}${iso[4] ? ` ${iso[4]}` : ""}`;
+  const local = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
+  if (local) return `${local[1].padStart(2, "0")}/${local[2].padStart(2, "0")}/${local[3]}${local[4] ? ` ${local[4]}` : ""}`;
 
   return raw;
 };
@@ -147,7 +138,7 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
   const rawDocumento = normalizeText(item?.documento ?? item?.Documento, "");
   const notaDocu = normalizeText(item?.notaDocu ?? item?.NotaDocu, "");
   const notaSerie = normalizeText(
-    item?.notaSerie ?? item?.NotaSerie ?? item?.serie,
+    item?.notaSerie ?? item?.NotaSerie ?? item?.serie ?? item?.Serie,
     "",
   );
   const notaNumero = normalizeText(
@@ -159,9 +150,9 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
       ? `${notaSerie}${notaSerie && notaNumero ? "-" : ""}${notaNumero}`.trim()
       : "";
   const documentType = rawDocumento || notaDocu;
-  const documento = documentNumber && !documentType.toUpperCase().includes(documentNumber.toUpperCase())
-    ? [documentType, documentNumber].filter(Boolean).join(" ")
-    : documentType;
+  const combined = documentType.match(/^(.*?)\s+([A-Z0-9]+-\d+)$/i);
+  const documento = combined ? combined[1] : documentType;
+  const numeroDocumento = documentNumber || combined?.[2] || "-";
 
   const rawFecha = normalizeText(
     item?.notaFecha ??
@@ -250,6 +241,9 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
     id: Number.isFinite(parsedId) && parsedId > 0 ? parsedId : index + 1,
     notaId,
     documento: documento || normalizeText(item?.documento ?? item?.Documento),
+    numeroDocumento,
+    codigoCliente: normalizeText(item?.codigoCliente ?? item?.CodigoCliente),
+    notaCondicion: normalizeText(item?.notaCondicion ?? item?.NotaCondicion ?? item?.condicion ?? item?.Condicion),
     fecha,
     cliente,
     formaPago,
@@ -294,7 +288,7 @@ const parseDelimitedOrderNotes = (rawValue: string): OrderNote[] => {
         notaSerie || notaNumero
           ? `${notaSerie}${notaSerie && notaNumero ? "-" : ""}${notaNumero}`.trim()
           : "";
-      const documento = [notaDocu, documentNumber].filter(Boolean).join(" ").trim();
+      const documento = notaDocu;
       const cliente =
         clienteRazon || (clienteId ? `Cliente #${clienteId}` : "-");
 
@@ -302,6 +296,9 @@ const parseDelimitedOrderNotes = (rawValue: string): OrderNote[] => {
         id: Number.isFinite(parsedId) && parsedId > 0 ? parsedId : index + 1,
         notaId,
         documento: documento || "-",
+        numeroDocumento: documentNumber || "-",
+        codigoCliente: at(45) || "-",
+        notaCondicion: at(16) || "-",
         fecha: formatDateForList(notaFecha),
         cliente,
         formaPago: notaFormaPago || "-",
@@ -400,12 +397,15 @@ const parseOrderNoteFromDetailResult = (
     notaSerie || notaNumero
       ? `${notaSerie}${notaSerie && notaNumero ? "-" : ""}${notaNumero}`.trim()
       : "";
-  const documento = [notaDocu, documentNumber].filter(Boolean).join(" ").trim();
+  const documento = notaDocu;
 
   return {
     id: Number.isFinite(parsedId) && parsedId > 0 ? parsedId : fallback.id,
     notaId,
     documento: documento || fallback.documento,
+    numeroDocumento: documentNumber || fallback.numeroDocumento,
+    codigoCliente: fallback.codigoCliente,
+    notaCondicion: at(6) || fallback.notaCondicion,
     fecha: formatDateForList(notaFecha) || fallback.fecha,
     cliente: clienteRazon || fallback.cliente,
     formaPago: notaFormaPago || fallback.formaPago,

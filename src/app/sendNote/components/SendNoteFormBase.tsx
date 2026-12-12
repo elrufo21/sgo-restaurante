@@ -41,9 +41,9 @@ const conceptoOptions = [
 ];
 
 const tipoDocumentoOptions = [
-  { value: "101", label: "Proforma V" },
-  { value: "03", label: "Boleta" },
-  { value: "01", label: "Factura" },
+  { value: "101", label: "PROFORMA V" },
+  { value: "03", label: "BOLETA" },
+  { value: "01", label: "FACTURA" },
 ];
 
 type SendNoteFormValues = Omit<SendNote, "id">;
@@ -747,9 +747,9 @@ export default function SendNoteFormBase({
                       label="Forma de pago"
                       options={[
                         { value: "", label: "Seleccionar..." },
-                        { value: "efectivo", label: "Efectivo" },
+                        { value: "efectivo", label: "EFECTIVO" },
                         { value: "deposito", label: "Deposito" },
-                        { value: "transferencia", label: "Transferencia" },
+                        { value: "transferencia", label: "TRANSFERENCIA" },
                       ]}
                       rules={{ required: "La forma de pago es obligatoria" }}
                     />

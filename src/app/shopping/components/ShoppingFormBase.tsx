@@ -50,8 +50,8 @@ const conceptOptions = [
 ];
 
 const documentoOptions = [
-  { value: "01", label: "Factura" },
-  { value: "03", label: "Boleta" },
+  { value: "01", label: "FACTURA" },
+  { value: "03", label: "BOLETA" },
   { value: "00", label: "Nota de venta" },
 ];
 

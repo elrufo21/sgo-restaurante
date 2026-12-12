@@ -67,7 +67,6 @@ const STATUS_LABEL: Record<TableStatus, string> = {
 const STATUS_FILTERS: { label: string; value: StatusFilter }[] = [
   { label: "Todas", value: "TODAS" },
   { label: "Vacias", value: "DISPONIBLE" },
-  { label: "Reservadas", value: "RESERVADA" },
   { label: "Ocupadas", value: "OCUPADA" },
 ];
 
@@ -1540,6 +1539,7 @@ type DispatchTicketLine = {
 
 type OrderDialogContentProps = {
   table: RestaurantTable;
+  tableLabels: string[];
   catalog: MenuCatalogItem[];
   initialCode: string;
   initialOrder?: TableOrder;
@@ -1554,6 +1554,7 @@ type OrderDialogContentProps = {
 
 function OrderDialogContent({
   table,
+  tableLabels,
   catalog,
   initialCode,
   initialOrder,
@@ -1876,8 +1877,8 @@ function OrderDialogContent({
 
   return (
     <div className="flex h-[calc(100dvh-1rem)] min-h-[31rem] min-w-0 flex-col gap-2 sm:h-[calc(100dvh-6rem)] lg:h-[min(720px,calc(100dvh-7rem))] lg:gap-3">
-      <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 text-center text-sm font-bold text-white">
-        ORDEN DE PEDIDO
+      <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
+        ORDEN DE PEDIDO {tableLabels.join(", ")}
         <button
           type="button"
           onClick={onClose}
@@ -1888,12 +1889,6 @@ function OrderDialogContent({
         >
           <X size={20} />
         </button>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 text-xs font-semibold">
-        <div className="rounded-md border border-slate-300 bg-slate-50 px-2 py-2 text-slate-700">
-          Mesa: {mesaLabel(table)}
-        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:hidden">
@@ -2921,6 +2916,7 @@ export default function TablesBoardPage() {
       content: (
         <OrderDialogContent
           table={table}
+          tableLabels={(linkedMesaIds?.length ? mesasForOrder : combinationCodesByTableId.get(table.id) ?? mesasForOrder).map((id) => mesaNamesById.get(id) || mesaLabelById(id))}
           catalog={menuCatalog}
           initialCode={generatedCode}
           initialOrder={initialOrder}

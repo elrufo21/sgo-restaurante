@@ -6,6 +6,7 @@ import DataTable from "@/components/DataTable";
 import { buildApiUrl } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
+import { formatDateTime } from "@/shared/helpers/formatDate";
 import { toast } from "@/shared/ui/toast";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { useDialogStore } from "@/app/store/dialog.store";
@@ -18,8 +19,7 @@ const denominations = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
 const money = (value: unknown) => Number(value || 0).toFixed(2);
 const dateTime = (value: string) => {
   if (!value) return "-";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("es-PE");
+  return formatDateTime(value) || "-";
 };
 
 type Caja = { id: number; fechaApertura: string; fechaCierre: string; montoInicial: number; encargado: string; usuario: string; estado: string; usuarioId: number; ingresos: number; tarjeta: number; salidas: number; efectivoEsperado: number; observacion: string; monedasCsv: string; efectivoContado: number | ""; esperadoCierre: number | ""; diferencia: number | "" | null };

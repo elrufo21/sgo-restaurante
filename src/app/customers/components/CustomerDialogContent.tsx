@@ -250,6 +250,7 @@ export default function CustomerDialogContent({
                     <th className="px-3 py-2 font-semibold">Cliente</th>
                     <th className="px-3 py-2 font-semibold">DNI</th>
                     <th className="px-3 py-2 font-semibold">RUC</th>
+                    <th className="px-3 py-2 font-semibold">Teléfono</th>
                     <th className="px-3 py-2 text-right font-semibold">
                       Accion
                     </th>
@@ -259,7 +260,7 @@ export default function CustomerDialogContent({
                   {loadingClients ? (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-3 py-8 text-center text-slate-500"
                       >
                         Cargando clientes...
@@ -273,10 +274,13 @@ export default function CustomerDialogContent({
                         onDoubleClick={() => onSelectClient(client)}
                       >
                         <td className="px-3 py-2 font-medium">
-                          {client.nombreRazon}
+                          <button type="button" onClick={() => onSelectClient(client)} className="text-left hover:underline" aria-label={`Seleccionar ${client.nombreRazon}`}>
+                            {client.nombreRazon}
+                          </button>
                         </td>
                         <td className="px-3 py-2">{client.dni}</td>
                         <td className="px-3 py-2">{client.ruc}</td>
+                        <td className="px-3 py-2">{client.telefonoMovil}</td>
                         <td className="px-3 py-2 text-right">
                           <div className="flex justify-end gap-2">
                             {onUpdateClient ? (
@@ -293,15 +297,6 @@ export default function CustomerDialogContent({
                                 <Pencil className="h-4 w-4" />
                               </button>
                             ) : null}
-                            <button
-                              type="button"
-                              className="inline-flex h-8 items-center justify-center rounded-md px-3 bg-[#B23636] text-white hover:bg-[#9f2f2f]"
-                              onClick={() => onSelectClient(client)}
-                              title="Usar"
-                              aria-label="Usar"
-                            >
-                              Usar
-                            </button>
                           </div>
                         </td>
                       </tr>
@@ -309,7 +304,7 @@ export default function CustomerDialogContent({
                   ) : (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-3 py-8 text-center text-slate-500"
                       >
                         No se encontraron clientes.

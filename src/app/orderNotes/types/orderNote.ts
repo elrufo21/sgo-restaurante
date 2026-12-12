@@ -7,6 +7,13 @@ export interface OrderNoteApiItem {
   Documento?: string | null;
   notaDocu?: string | null;
   NotaDocu?: string | null;
+  codigoCliente?: string | null;
+  CodigoCliente?: string | null;
+  condicion?: string | null;
+  Condicion?: string | null;
+  notaCondicion?: string | null;
+  NotaCondicion?: string | null;
+  Serie?: string | null;
   serie?: string | null;
   notaSerie?: string | null;
   NotaSerie?: string | null;
@@ -58,6 +65,9 @@ export interface OrderNote {
   id: number;
   notaId: string;
   documento: string;
+  numeroDocumento: string;
+  codigoCliente: string;
+  notaCondicion: string;
   fecha: string;
   cliente: string;
   formaPago: string;

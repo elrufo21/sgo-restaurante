@@ -118,8 +118,11 @@ const OrderNotesList = () => {
       sheet.columns = [
         { header: "ID Nota", key: "notaId", width: 14 },
         { header: "Documento", key: "documento", width: 24 },
+        { header: "Número", key: "numeroDocumento", width: 20 },
         { header: "Fecha", key: "fecha", width: 18 },
+        { header: "Código", key: "codigoCliente", width: 18 },
         { header: "Cliente", key: "cliente", width: 35 },
+        { header: "Condición", key: "notaCondicion", width: 18 },
         { header: "Forma Pago", key: "formaPago", width: 18 },
         { header: "Total", key: "total", width: 16 },
         { header: "Saldo", key: "saldo", width: 16 },
@@ -206,12 +209,24 @@ const OrderNotesList = () => {
         header: "Documento",
         cell: (info) => info.getValue(),
       }),
+      columnHelper.accessor("numeroDocumento", {
+        header: "Número",
+        cell: (info) => info.getValue(),
+      }),
       columnHelper.accessor("fecha", {
         header: "Fecha",
         cell: (info) => info.getValue(),
       }),
+      columnHelper.accessor("codigoCliente", {
+        header: "Código",
+        cell: (info) => info.getValue(),
+      }),
       columnHelper.accessor("cliente", {
         header: "Cliente",
+        cell: (info) => info.getValue(),
+      }),
+      columnHelper.accessor("notaCondicion", {
+        header: "Condición",
         cell: (info) => info.getValue(),
       }),
       columnHelper.accessor("formaPago", {
@@ -220,11 +235,6 @@ const OrderNotesList = () => {
       }),
       columnHelper.accessor("total", {
         header: "Total",
-        cell: (info) => info.getValue(),
-        meta: { tdClassName: "text-right" },
-      }),
-      columnHelper.accessor("acuenta", {
-        header: "A cuenta",
         cell: (info) => info.getValue(),
         meta: { tdClassName: "text-right" },
       }),
@@ -269,7 +279,7 @@ const OrderNotesList = () => {
         onFilteredDataChange={setFilteredNotes}
         initialPageSize={50}
         isLoading={loading}
-        filterKeys={["notaId", "cliente", "estado", "fecha", "documento"]}
+        filterKeys={["notaId", "cliente", "codigoCliente", "notaCondicion", "numeroDocumento", "estado", "fecha", "documento"]}
         renderFilters={
           <LocalizationProvider
             dateAdapter={AdapterDayjs}

@@ -9,6 +9,7 @@ import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { focusFirstInput } from "@/shared/helpers/focusFirstInput";
 import { consultarDocumentoCliente } from "@/shared/helpers/documentLookup";
 import { cleanCustomerName } from "@/shared/helpers/cleanCustomerName";
+import { formatDateTime } from "@/shared/helpers/formatDate";
 import { toast } from "@/shared/ui/toast";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
@@ -17,6 +18,7 @@ import type { Client } from "@/app/customers/types/customer";
 type CustomerFormValues = Omit<Client, "id"> & {
   tipoDocumento: "ruc" | "dni";
   numeroDocumentoConsulta?: string;
+  fechaVisual: string;
 };
 
 const buildRegistradoPorDefault = (preferredName?: string | null) => {
@@ -55,6 +57,7 @@ const buildDefaults = (
     data?.registradoPor || buildRegistradoPorDefault(registradoPor),
   estado: data?.estado ?? "ACTIVO",
   fecha: data?.fecha ?? null,
+  fechaVisual: formatDateTime(data?.fecha),
   tipoDocumento: data?.dni ? "dni" : "ruc",
   numeroDocumentoConsulta: "",
 });
@@ -477,6 +480,12 @@ export default function CustomerFormBase({
                   />
 
                   <HookFormInput<CustomerFormValues>
+                    name="direccionDespacho"
+                    label="Dirección de despacho"
+                    placeholder="Ingrese dirección de despacho"
+                  />
+
+                  <HookFormInput<CustomerFormValues>
                     name="telefonoMovil"
                     label="Telefono Movil"
                     type="number"
@@ -513,7 +522,7 @@ export default function CustomerFormBase({
 
                   {mode === "edit" && (
                     <HookFormInput<CustomerFormValues>
-                      name="fecha"
+                      name="fechaVisual"
                       label="Fecha de registro"
                       placeholder="Fecha y hora de registro"
                       disabled
