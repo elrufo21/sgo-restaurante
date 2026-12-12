@@ -125,7 +125,7 @@ interface MesaReadyToCharge {
 
 type PosPaymentDraft = {
   docTypeCode: "03" | "01" | "101";
-  paymentMethod: "EFECTIVO" | "TARJETA" | "TRANSFERENCIA" | "YAPE";
+  paymentMethod: string;
   clienteId: number | null;
   customerName: string;
   customerId: string;
@@ -714,6 +714,8 @@ const POSPage = () => {
   const customerId = watch("customerId");
   const bankEntity = watch("bankEntity");
   const nroOperacion = watch("nroOperacion");
+  const paymentDeposit = watch("paymentDeposit");
+  const paymentCash = watch("paymentCash");
   const location = useLocation();
   const cartItems = usePosStore((state) => state.items);
   const cartTotals = usePosStore(selectTotals);
@@ -758,9 +760,10 @@ const POSPage = () => {
     autosave: true,
     hydrateFromStorage: true,
   });
-  const requiresBankSelection =
-    paymentMethod === "TRANSFERENCIA" || paymentMethod === "YAPE";
-  const requiresOperationNumber = paymentMethod !== "EFECTIVO";
+  const requiresBankSelection = !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
+  const requiresOperationNumber = requiresBankSelection;
+  const isMixedCashPayment = paymentMethod.includes("/") && paymentMethod.includes("EFECTIVO");
+  const automaticBank = ["YAPE", "YAPE/EFECTIVO", "TARJETA"].includes(paymentMethod) ? "BCP" : null;
   const isTableOrderCartLocked =
     isReadOnly || loadingMesaOrder || toPositiveInt(selectedMesaOrderId, 0) > 0;
   const isProforma = docTypeCode === "101";
@@ -783,9 +786,7 @@ const POSPage = () => {
         igv: 0,
         documentTotal: subtotalWithoutIgv,
         cardAdditional:
-          paymentMethod === "TARJETA"
-            ? roundCurrency(subtotalWithoutIgv * 0.05)
-            : 0,
+          paymentMethod === "TARJETA" ? roundCurrency(subtotalWithoutIgv * 0.05) : 0,
       };
     }
 
@@ -818,9 +819,15 @@ const POSPage = () => {
       setPaymentFormValue("otherDocument", docTypeCode === "01" ? selectedClient?.dni ?? "" : selectedClient?.ruc ?? "");
       setPaymentFormValue("customerEmail", selectedClient?.email ?? "");
     }
-    setPaymentFormValue("paymentDeposit", paymentMethod === "EFECTIVO" ? "" : formatMoney(totalAPagar));
-    setPaymentFormValue("paymentCash", paymentMethod === "EFECTIVO" ? formatMoney(totalAPagar) : "");
-  }, [clients, clienteId, docTypeCode, isReadOnly, paymentMethod, setPaymentFormValue, totalAPagar]);
+  }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
+
+  useEffect(() => {
+    if (isReadOnly) return;
+    const deposit = isMixedCashPayment ? Math.min(Math.max(0, Number(paymentDeposit) || 0), totalAPagar) : paymentMethod === "EFECTIVO" || paymentMethod === "(SELECCIONE)" ? 0 : totalAPagar;
+    const cash = paymentMethod === "EFECTIVO" ? totalAPagar : isMixedCashPayment ? Math.max(totalAPagar - deposit, 0) : 0;
+    if (!isMixedCashPayment) setPaymentFormValue("paymentDeposit", deposit ? formatMoney(deposit) : "");
+    setPaymentFormValue("paymentCash", cash ? formatMoney(cash) : "");
+  }, [isReadOnly, isMixedCashPayment, paymentMethod, paymentDeposit, setPaymentFormValue, totalAPagar]);
 
   useEffect(() => {
     setPaymentDraft({
@@ -845,24 +852,21 @@ const POSPage = () => {
   useEffect(() => {
     if (isReadOnly) return;
     const currentBank = normalizeText(getPaymentFormValues("bankEntity"));
-    if (paymentMethod === "EFECTIVO") {
+    if (!requiresBankSelection) {
       if (currentBank !== "-") {
         setPaymentFormValue("bankEntity", "-", { shouldDirty: false });
       }
       setPaymentFormValue("nroOperacion", "", { shouldDirty: false });
       return;
     }
-    if (paymentMethod === "TARJETA") {
-      if (!currentBank || currentBank === "-") {
-        setPaymentFormValue("bankEntity", "BCP", { shouldDirty: false });
-      }
-      setPaymentFormValue("nroOperacion", "", { shouldDirty: false });
+    if (automaticBank) {
+      if (currentBank !== automaticBank) setPaymentFormValue("bankEntity", automaticBank, { shouldDirty: false });
       return;
     }
     if (!currentBank || currentBank === "-") {
-      setPaymentFormValue("bankEntity", "BCP", { shouldDirty: false });
+      setPaymentFormValue("bankEntity", "(SELECCIONE)", { shouldDirty: false });
     }
-  }, [getPaymentFormValues, isReadOnly, paymentMethod, setPaymentFormValue]);
+  }, [automaticBank, getPaymentFormValues, isReadOnly, requiresBankSelection, setPaymentFormValue]);
 
   useEffect(() => {
     if (!clients.length) {
@@ -932,8 +936,8 @@ const POSPage = () => {
           nroOperacion: normalizeText(header.nroOperacion),
           issueDate: dateForInput(normalizeText(header.notaFecha)),
           correlativeDisplay: [header.notaSerie, header.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"),
-          paymentDeposit: "",
-          paymentCash: "",
+          paymentDeposit: normalizeText(header.deposito, ""),
+          paymentCash: normalizeText(header.efectivo, ""),
           otherDocument: normalizeText(type === "01" ? header.clienteDni : header.clienteRuc),
           customerEmail: normalizeText(header.clienteCorreo),
           deliveryAddress: normalizeText(header.notaDireccion),
@@ -1300,6 +1304,15 @@ const POSPage = () => {
     const customerId = normalizeText(paymentDraft.customerId);
     const customerDigitsOnly = customerId.replace(/\D/g, "");
 
+    if (paymentDraft.paymentMethod === "(SELECCIONE)") {
+      toast.error("Selecciona una forma de pago.");
+      return false;
+    }
+    if (isMixedCashPayment && (!(Number(paymentDeposit) > 0) || Number(paymentDeposit) >= totalAPagar)) {
+      toast.error("Efectivo y depósito deben ser mayores que cero.");
+      return false;
+    }
+
     if (!customerName) {
       toast.error("Ingresa nombre del cliente.");
       return false;
@@ -1385,6 +1398,10 @@ const POSPage = () => {
     if (!validatePaymentDraft()) {
       paymentPanelRef.current?.focus();
       paymentPanelRef.current?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (!["EFECTIVO", "TARJETA", "TRANSFERENCIA", "YAPE"].includes(paymentDraft.paymentMethod)) {
+      toast.error("Esta forma de pago requiere actualizar el registro de caja antes de confirmar la venta.");
       return;
     }
 
@@ -1487,8 +1504,8 @@ const POSPage = () => {
       icbper: 0,
       entidadBancaria: paymentDraft.bankEntity || "-",
       nroOperacion: cash ? "" : paymentDraft.nroOperacion,
-      efectivo: cash ? totalAPagar : 0,
-      deposito: cash ? 0 : totalAPagar,
+      efectivo: Number(paymentCash) || 0,
+      deposito: Number(paymentDeposit) || 0,
     };
 
     savingSaleRef.current = true;
@@ -1809,11 +1826,11 @@ const POSPage = () => {
                   <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-72">
                     <div className="border-r border-slate-100 px-3 py-1 text-right">
                       <div className="text-[10px] font-semibold uppercase text-slate-400">Efectivo</div>
-                      <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? totalAPagar : 0)}</div>
+                      <div className="text-sm font-semibold text-slate-700">{formatMoney(Number(paymentCash) || 0)}</div>
                     </div>
                     <div className="border-r border-slate-100 px-3 py-1 text-right">
                       <div className="text-[10px] font-semibold uppercase text-slate-400">Depósito</div>
-                      <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? 0 : totalAPagar)}</div>
+                      <div className="text-sm font-semibold text-slate-700">{formatMoney(Number(paymentDeposit) || 0)}</div>
                     </div>
                     <div className="px-3 py-1 text-right">
                       <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
@@ -1854,12 +1871,19 @@ const POSPage = () => {
                       name="paymentMethod"
                       label="Forma pago"
                       disabled={isReadOnly}
+                      onChange={() => setPaymentFormValue("paymentDeposit", "")}
                       options={[
+                        { value: "(SELECCIONE)", label: "(SELECCIONE)" },
                         { value: "EFECTIVO", label: "EFECTIVO" },
+                        { value: "DEPOSITO", label: "DEPOSITO" },
                         { value: "TARJETA", label: "TARJETA" },
-                        { value: "TRANSFERENCIA", label: "TRANSFERENCIA" },
                         { value: "YAPE", label: "YAPE" },
-                        ...(isReadOnly && !["EFECTIVO", "TARJETA", "TRANSFERENCIA", "YAPE"].includes(paymentMethod)
+                        { value: "EFECTIVO/DEPOSITO", label: "EFECTIVO/DEPOSITO" },
+                        { value: "TARJETA/EFECTIVO", label: "TARJETA/EFECTIVO" },
+                        { value: "YAPE/EFECTIVO", label: "YAPE/EFECTIVO" },
+                        { value: "YAPE/DEPOSITO", label: "YAPE/DEPOSITO" },
+                        { value: "TARJETA/DEPOSITO", label: "TARJETA/DEPOSITO" },
+                        ...(!["(SELECCIONE)", "EFECTIVO", "DEPOSITO", "TARJETA", "YAPE", "EFECTIVO/DEPOSITO", "TARJETA/EFECTIVO", "YAPE/EFECTIVO", "YAPE/DEPOSITO", "TARJETA/DEPOSITO"].includes(paymentMethod)
                           ? [{ value: paymentMethod, label: paymentMethod }]
                           : []),
                       ]}
@@ -1868,7 +1892,7 @@ const POSPage = () => {
                       <HookFormSelect
                         name="bankEntity"
                         label="Entidad"
-                        disabled={isReadOnly || paymentMethod === "EFECTIVO" || paymentMethod === "TARJETA"}
+                        disabled={isReadOnly || !requiresBankSelection || Boolean(automaticBank)}
                         options={[
                           { value: "-", label: "-" },
                           { value: "(SELECCIONE)", label: "(SELECCIONE)" },
@@ -1883,9 +1907,9 @@ const POSPage = () => {
                         name="nroOperacion"
                         label="Nro Operación"
                         placeholder="Número"
-                        disabled={paymentMethod === "EFECTIVO"}
+                        disabled={isReadOnly || !requiresOperationNumber}
                       />
-                      <HookFormInput name="paymentDeposit" label="Depósito" disabled />
+                      <HookFormInput name="paymentDeposit" label="Depósito" type="number" inputMode="decimal" min={0} step="0.01" disabled={isReadOnly || !isMixedCashPayment} />
                       <HookFormInput name="paymentCash" label="Efectivo" disabled />
                     </div>
                   <div className="h-px bg-slate-100" />
