@@ -528,6 +528,7 @@ export default function CustomerFormBase({
                     disabled={mode === "create"}
                   />
 
+                  <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:col-span-2 md:grid-cols-2">
                   {([
                     { name: "direccionFiscal", label: "Dirección fiscal", placeholder: "Ingrese dirección fiscal" },
                     { name: "direccionDespacho", label: "Dirección de despacho", placeholder: "Ingrese dirección de despacho" },
@@ -551,6 +552,7 @@ export default function CustomerFormBase({
                       )}
                     />
                   ))}
+                  </div>
                 </div>
 
                 <div className={documentPanelClassName}>
