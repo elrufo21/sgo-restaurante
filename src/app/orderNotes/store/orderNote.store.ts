@@ -39,6 +39,9 @@ const normalizeText = (value: unknown, fallback = "-") => {
   return text || fallback;
 };
 
+const customerNameForList = (value: unknown) =>
+  String(value ?? "").trim().replace(/^\d{8,11}\s*-\s*(?=\S)/, "").trim();
+
 const dateLikePattern = /^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})$/;
 const numberLikePattern = /^-?\d+(?:[.,]\d+)?$/;
 
@@ -205,7 +208,6 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
     item?.notaEstado ?? item?.NotaEstado ?? item?.Estado ?? item?.estado,
     "",
   );
-  const clienteFallbackId = normalizeText(item?.clienteId ?? item?.ClienteId, "");
 
   // Compatibilidad: algunos backends aún mapean con offsets antiguos y la fila llega corrida.
   const isShiftedResponse =
@@ -215,11 +217,7 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
     rawTotal.length > 0;
 
   const fecha = formatDateForList(isShiftedResponse ? rawCliente : rawFecha);
-  const cliente = isShiftedResponse
-    ? rawFecha
-      ? `Cliente #${rawFecha}`
-      : "-"
-    : rawCliente || (clienteFallbackId ? `Cliente #${clienteFallbackId}` : "-");
+  const cliente = isShiftedResponse ? "-" : customerNameForList(rawCliente) || "-";
   const formaPago = isShiftedResponse ? rawTotal || "-" : rawFormaPago || "-";
   const total = isShiftedResponse
     ? normalizeText(
@@ -271,7 +269,6 @@ const parseDelimitedOrderNotes = (rawValue: string): OrderNote[] => {
 
       const notaId = at(0) || String(index + 1);
       const notaDocu = at(1);
-      const clienteId = at(2);
       const clienteRazon = at(3);
       const notaFecha = at(13);
       const notaUsuario = at(14);
@@ -290,7 +287,7 @@ const parseDelimitedOrderNotes = (rawValue: string): OrderNote[] => {
           : "";
       const documento = notaDocu;
       const cliente =
-        clienteRazon || (clienteId ? `Cliente #${clienteId}` : "-");
+        customerNameForList(clienteRazon) || "-";
 
       return {
         id: Number.isFinite(parsedId) && parsedId > 0 ? parsedId : index + 1,
@@ -407,7 +404,7 @@ const parseOrderNoteFromDetailResult = (
     codigoCliente: fallback.codigoCliente,
     notaCondicion: at(6) || fallback.notaCondicion,
     fecha: formatDateForList(notaFecha) || fallback.fecha,
-    cliente: clienteRazon || fallback.cliente,
+    cliente: customerNameForList(clienteRazon) || fallback.cliente,
     formaPago: notaFormaPago || fallback.formaPago,
     total: notaTotal || fallback.total,
     acuenta: notaAcuenta || fallback.acuenta,

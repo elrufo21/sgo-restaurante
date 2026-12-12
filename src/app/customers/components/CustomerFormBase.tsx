@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import TextField from "@mui/material/TextField";
 
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormInput } from "@/components/forms/HookFormInput";
@@ -474,18 +475,6 @@ export default function CustomerFormBase({
                   />
 
                   <HookFormInput<CustomerFormValues>
-                    name="direccionFiscal"
-                    label="Direccion Fiscal"
-                    placeholder="Ingrese direccion fiscal"
-                  />
-
-                  <HookFormInput<CustomerFormValues>
-                    name="direccionDespacho"
-                    label="Dirección de despacho"
-                    placeholder="Ingrese dirección de despacho"
-                  />
-
-                  <HookFormInput<CustomerFormValues>
                     name="telefonoMovil"
                     label="Telefono Movil"
                     type="number"
@@ -538,6 +527,30 @@ export default function CustomerFormBase({
                     ]}
                     disabled={mode === "create"}
                   />
+
+                  {([
+                    { name: "direccionFiscal", label: "Dirección fiscal", placeholder: "Ingrese dirección fiscal" },
+                    { name: "direccionDespacho", label: "Dirección de despacho", placeholder: "Ingrese dirección de despacho" },
+                  ] as const).map(({ name, label, placeholder }) => (
+                    <Controller
+                      key={name}
+                      control={formMethods.control}
+                      name={name}
+                      render={({ field }) => (
+                        <TextField
+                          {...field}
+                          fullWidth
+                          multiline
+                          minRows={3}
+                          size="small"
+                          label={label}
+                          placeholder={placeholder}
+                          disabled={isSubmitting}
+                          sx={{ mt: 0.5, "& .MuiOutlinedInput-root": { borderRadius: "0.45rem", backgroundColor: "#fff" }, "& textarea": { fontSize: "0.875rem" } }}
+                        />
+                      )}
+                    />
+                  ))}
                 </div>
 
                 <div className={documentPanelClassName}>

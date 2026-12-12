@@ -1689,20 +1689,6 @@ const POSPage = () => {
       <section className="space-y-4">
         {!isReadOnly && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-72">
-            <div className="border-r border-slate-100 px-3 py-1 text-right">
-              <div className="text-[10px] font-semibold uppercase text-slate-400">Efectivo</div>
-              <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? totalAPagar : 0)}</div>
-            </div>
-            <div className="border-r border-slate-100 px-3 py-1 text-right">
-              <div className="text-[10px] font-semibold uppercase text-slate-400">Depósito</div>
-              <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? 0 : totalAPagar)}</div>
-            </div>
-            <div className="px-3 py-1 text-right">
-              <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
-              <div className="text-sm font-semibold text-slate-900">{formatMoney(totalAPagar)}</div>
-            </div>
-          </div>
           <button
             type="button"
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
@@ -1819,9 +1805,21 @@ const POSPage = () => {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-sm">
-                  <span className="font-semibold text-slate-600">Items: {items.length}</span>
-                  <span className="font-semibold text-slate-900">Total S/ {formatMoney(totalAPagar)}</span>
+                <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 py-2">
+                  <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-72">
+                    <div className="border-r border-slate-100 px-3 py-1 text-right">
+                      <div className="text-[10px] font-semibold uppercase text-slate-400">Efectivo</div>
+                      <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? totalAPagar : 0)}</div>
+                    </div>
+                    <div className="border-r border-slate-100 px-3 py-1 text-right">
+                      <div className="text-[10px] font-semibold uppercase text-slate-400">Depósito</div>
+                      <div className="text-sm font-semibold text-slate-700">{formatMoney(paymentMethod === "EFECTIVO" ? 0 : totalAPagar)}</div>
+                    </div>
+                    <div className="px-3 py-1 text-right">
+                      <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
+                      <div className="text-sm font-semibold text-slate-900">{formatMoney(totalAPagar)}</div>
+                    </div>
+                  </div>
                 </div>
               </section>
             )}
@@ -1888,9 +1886,7 @@ const POSPage = () => {
                         disabled={paymentMethod === "EFECTIVO"}
                       />
                       <HookFormInput name="paymentDeposit" label="Depósito" disabled />
-                      <div className="col-span-2">
-                        <HookFormInput name="paymentCash" label="Efectivo" disabled />
-                      </div>
+                      <HookFormInput name="paymentCash" label="Efectivo" disabled />
                     </div>
                   <div className="h-px bg-slate-100" />
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cliente</p>
