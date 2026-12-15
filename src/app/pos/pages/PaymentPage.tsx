@@ -2593,6 +2593,10 @@ const PaymentPage = () => {
     shouldCleanupOnExitAfterConfirmRef.current = !isEditing;
     if (isEditing) {
       toast.success("Orden actualizada");
+    } else if (docTypeCode === "01" && !facturaAceptada) {
+      toast.success("Venta registrada. Envía la factura a SUNAT desde su detalle.");
+      if (parsedNotaId) navigate(`/sales/order_notes/${parsedNotaId}/view`);
+      return;
     } else if (docTypeCode === "01") {
       if (facturaAceptada) {
         toast.success(
@@ -2612,7 +2616,7 @@ const PaymentPage = () => {
         );
       }
     } else {
-      toast.success("Pago registrado");
+      toast.success(docTypeCode === "03" ? "Venta registrada. La boleta quedó pendiente para el resumen." : "Pago registrado");
     }
     void handlePrint({ skipConfirmedCheck: true });
   };

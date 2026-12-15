@@ -664,6 +664,8 @@ const POSPage = () => {
   const [viewTab, setViewTab] = useState<"detail" | "pdf">("detail");
   const [viewReceipt, setViewReceipt] = useState<Record<string, unknown> | null>(null);
   const [generatingViewedPdf, setGeneratingViewedPdf] = useState(false);
+  const [sendingInvoice, setSendingInvoice] = useState(false);
+  const [invoiceOutcomeUnknown, setInvoiceOutcomeUnknown] = useState(false);
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
@@ -1634,8 +1636,11 @@ const POSPage = () => {
       setShowCatalog(true);
       void fetchMesasReadyToCharge(true);
       const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(String(record?.aceptado ?? "").trim().toLowerCase()) || ["0", "0000"].includes(String(record?.cod_sunat ?? "").trim());
-      if (paymentDraft.docTypeCode !== "101" && !accepted) {
-        toast.warning("Venta registrada. Revisa el estado del comprobante en SUNAT.");
+      if (paymentDraft.docTypeCode === "03") {
+        toast.success("Venta registrada. La boleta quedó pendiente para el resumen.");
+      } else if (paymentDraft.docTypeCode === "01" && !accepted) {
+        toast.success("Venta registrada. Envía la factura a SUNAT desde su detalle.");
+        navigate(`/sales/order_notes/${saleId}/view`);
       } else {
         toast.success("Venta registrada correctamente.");
       }
@@ -1646,6 +1651,38 @@ const POSPage = () => {
     } finally {
       savingSaleRef.current = false;
       setSavingSale(false);
+    }
+  };
+
+  const handleSendInvoice = async () => {
+    if (!viewNoteId || sendingInvoice || invoiceOutcomeUnknown) return;
+    setSendingInvoice(true);
+    try {
+      const response = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${viewNoteId}/factura/enviar`), method: "POST" });
+      if (!isRecord(response) || "isAxiosError" in response) {
+        const error = isRecord(response) && isRecord(response.response) ? response.response : null;
+        const data = error && isRecord(error.data) ? error.data : null;
+        const status = Number(error?.status || 0);
+        if (!status || status >= 500) {
+          setInvoiceOutcomeUnknown(true);
+          toast.warning("No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.");
+        } else toast.error(normalizeText(data?.mensaje, "No se pudo enviar la factura."));
+        return;
+      }
+      if (response.aceptado === true) {
+        setViewReceipt((old) => old ? { ...old, estadoSunat: "ENVIADO" } : old);
+        if (isRecord(response.registro_bd) && response.registro_bd.ok === false)
+          toast.warning("SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.");
+        else toast.success("Factura aceptada por SUNAT.");
+      } else {
+        if (!normalizeText(response.cod_sunat)) setInvoiceOutcomeUnknown(true);
+        toast.warning(normalizeText(response.msj_sunat || response.mensaje, "No se confirmó la aceptación. Revisa el estado antes de reintentar."));
+      }
+    } catch {
+      setInvoiceOutcomeUnknown(true);
+      toast.warning("No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.");
+    } finally {
+      setSendingInvoice(false);
     }
   };
 
@@ -1815,9 +1852,12 @@ const POSPage = () => {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && (
+            <button type="button" onClick={() => void handleSendInvoice()} disabled={sendingInvoice || invoiceOutcomeUnknown || normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "ENVIADO"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{sendingInvoice ? "Enviando…" : "Enviar factura a SUNAT"}</button>
+          )}
           <button type="button" disabled title="La anulación de esta vista aún no está disponible" className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" />Anular</button>
           <button type="button" onClick={() => navigate("/sales/pos")} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Plus className="h-4 w-4" />Nuevo</button>
-          <button type="button" onClick={() => void handleViewedPdfAction("print")} disabled={!ticketForViewedSale || generatingViewedPdf} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Printer className="h-4 w-4" />Imprimir</button>
+          <button type="button" onClick={() => void handleViewedPdfAction("print")} disabled={!ticketForViewedSale || generatingViewedPdf || (normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && normalizeText(viewReceipt?.estadoSunat).toUpperCase() !== "ENVIADO")} title={normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && normalizeText(viewReceipt?.estadoSunat).toUpperCase() !== "ENVIADO" ? "Envía la factura a SUNAT antes de imprimir" : undefined} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Printer className="h-4 w-4" />Imprimir</button>
           <button type="button" onClick={() => void handleViewedPdfAction("download")} disabled={!ticketForViewedSale || generatingViewedPdf} className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"><FileDown className="h-4 w-4" />Descargar</button>
         </div>
       </div>

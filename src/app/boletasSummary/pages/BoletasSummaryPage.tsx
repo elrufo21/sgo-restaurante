@@ -446,7 +446,7 @@ export default function BoletasSummaryPage() {
       if (response.registro_bd && !response.registro_bd.ok) {
         toast.warning(
           registroBdMensaje ||
-            "SUNAT aceptó el resumen, pero no se confirmó el registro en BD.",
+              "SUNAT devolvió un ticket, pero no se confirmó el registro. Consulta el estado antes de reenviar.",
         );
       }
 

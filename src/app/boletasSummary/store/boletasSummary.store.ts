@@ -164,8 +164,13 @@ const parseDelimitedDocuments = (rawValue: string): BoletaSummaryDocument[] => {
   const normalizedDetail = normalizeText(detailPayload);
   if (!normalizedDetail || normalizedDetail === "~") return [];
 
-  return normalizedDetail
-    .split("¬")
+  const chunks = normalizedDetail.split("¬");
+  // Los procedimientos del escritorio devuelven cabeceras, anchos y tipos
+  // antes de los datos. Los anchos numéricos no son boletas.
+  const firstColumn = normalizeText(chunks[0]?.split("|")[0]).toLowerCase();
+  const rows = firstColumn === "docuid" ? chunks.slice(3) : chunks;
+
+  return rows
     .map((chunk) => chunk.trim())
     .filter(Boolean)
     .map((chunk, index) => mapDelimitedRow(chunk, index))
