@@ -754,7 +754,9 @@ const parseSendSummaryResponse = (payload: unknown): BoletaSummarySendResponse =
   );
   const okValue = toBoolean(record.ok ?? record.Ok ?? null);
   const normalizedFlag = flag || (okValue ? "1" : "0");
-  const normalizedOk = okValue || normalizedFlag === "1";
+  const normalizedOk = record.ok !== undefined || record.Ok !== undefined
+    ? okValue
+    : normalizedFlag === "1";
 
   const message =
     extractApiMessage(record) || normalizeText(record.mensaje ?? record.message, "");

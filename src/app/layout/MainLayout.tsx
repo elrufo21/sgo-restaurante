@@ -7,6 +7,8 @@ import {
   Armchair,
   ClipboardList,
   Wallet,
+  ReceiptText,
+  Settings,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/shared/ui/toast";
@@ -454,6 +456,16 @@ export default function MainLayout() {
       label: "Control de Caja",
       to: "/cash_flow_control",
       icon: <Wallet size={18} />,
+    },
+    {
+      label: "Resumen de boletas",
+      to: "/sales/boletas_summary",
+      icon: <ReceiptText size={18} />,
+    },
+    {
+      label: "Configuración",
+      to: "/configuration",
+      icon: <Settings size={18} />,
     },
   ];
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useForm } from "react-hook-form";
 import {
   ShoppingCart,
@@ -7,6 +7,9 @@ import {
   RotateCcw,
   Trash2,
   UserPlus,
+  Plus,
+  Printer,
+  FileDown,
 } from "lucide-react";
 import { SaleProductCatalog } from "@/app/sales/components/SaleProductCatalog";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
@@ -20,6 +23,8 @@ import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
 import { useClientsStore } from "@/app/customers/store/customers.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
+import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
+import type { MesasEvent } from "@/app/tables/realtime/mesasEvents";
 import CustomerDialogContent from "@/app/customers/components/CustomerDialogContent";
 import { indexSaleClients, searchSaleClients } from "@/app/sales/helpers/saleClientSearch";
 import { useDialogStore } from "@/app/store/dialog.store";
@@ -98,6 +103,7 @@ interface MesaSelectionCabeceraApi {
 
 interface MesaSelectionApi {
   idMesa?: unknown;
+  tieneOrdenActiva?: unknown;
   codigoPedidoOrden?: unknown;
   cabecera?: unknown;
   detalles?: unknown;
@@ -139,7 +145,7 @@ type PosPaymentFormValues = PosPaymentDraft & {
   paymentDeposit: string;
   paymentCash: string;
   otherDocument: string;
-  customerEmail: string;
+  customerPhone: string;
   deliveryAddress: string;
 };
 
@@ -183,7 +189,7 @@ interface CatalogSublineApi {
 
 const PRODUCTS_CATALOG_ENDPOINT = "/Productos/catalogo-duenasb";
 const POS_RESET_AFTER_PAYMENT_KEY = "sgo:pos:reset-after-payment";
-const KITCHEN_ACTIVE_STATES = "REGISTRADO,EN_PREPARACION";
+const POS_TABLE_ORDER_STATES = "REGISTRADO,EN_PREPARACION,TERMINADO";
 
 
 const toPositiveInt = (value: unknown, fallback = 0) => {
@@ -323,7 +329,7 @@ const mapMesaReadyToCharge = (
 
   return {
     idMesa,
-    nroMesa: normalizeText(item.nroMesa, `MESA ${idMesa}`),
+    nroMesa: normalizeText(item.nroMesa, normalizeText(item.nroMesas, `MESA ${idMesa}`)),
     capacidad: toPositiveInt(item.capacidad, 0),
     ubicacion: normalizeText(item.ubicacion, "Sin ubicacion"),
     estadoMesa: normalizeText(item.estadoMesa, "POR SALIR"),
@@ -649,6 +655,7 @@ function PosPriceInput({ item, disabled, onPriceChange }: {
 
 const POSPage = () => {
   const { notaId: viewNoteId } = useParams<{ notaId?: string }>();
+  const navigate = useNavigate();
   const isReadOnly = Boolean(viewNoteId);
   const [viewItems, setViewItems] = useState<PosCartItem[]>([]);
   const [viewTotal, setViewTotal] = useState(0);
@@ -656,6 +663,7 @@ const POSPage = () => {
   const [viewError, setViewError] = useState("");
   const [viewTab, setViewTab] = useState<"detail" | "pdf">("detail");
   const [viewReceipt, setViewReceipt] = useState<Record<string, unknown> | null>(null);
+  const [generatingViewedPdf, setGeneratingViewedPdf] = useState(false);
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
@@ -672,6 +680,13 @@ const POSPage = () => {
   const [loadingMesasReadyToCharge, setLoadingMesasReadyToCharge] =
     useState(false);
   const [loadingMesaOrder, setLoadingMesaOrder] = useState(false);
+  const [mesaNeedsRefresh, setMesaNeedsRefresh] = useState(false);
+  const mesaRequestsRef = useRef(0);
+  const mesaChangeVersionRef = useRef(0);
+  const openingMesaIdRef = useRef<number | null>(null);
+  const selectedMesaRef = useRef<MesaReadyToCharge | null>(null);
+  const selectedMesaOrderIdRef = useRef("");
+  const mesaRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [savingSale, setSavingSale] = useState(false);
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const savingSaleRef = useRef(false);
@@ -698,7 +713,7 @@ const POSPage = () => {
       paymentDeposit: "",
       paymentCash: "",
       otherDocument: "",
-      customerEmail: "",
+      customerPhone: "",
       deliveryAddress: "",
     },
   });
@@ -717,6 +732,8 @@ const POSPage = () => {
   const paymentDeposit = watch("paymentDeposit");
   const paymentCash = watch("paymentCash");
   const location = useLocation();
+  selectedMesaOrderIdRef.current = selectedMesaOrderId;
+  selectedMesaRef.current = mesasReadyToCharge.find((mesa) => String(mesa.idOrden) === selectedMesaOrderId) ?? selectedMesaRef.current;
   const cartItems = usePosStore((state) => state.items);
   const cartTotals = usePosStore(selectTotals);
   const items = isReadOnly ? viewItems : cartItems;
@@ -817,7 +834,7 @@ const POSPage = () => {
     const selectedClient = clients.find((client) => client.id === Number(clienteId));
     if (selectedClient || !isReadOnly) {
       setPaymentFormValue("otherDocument", docTypeCode === "01" ? selectedClient?.dni ?? "" : selectedClient?.ruc ?? "");
-      setPaymentFormValue("customerEmail", selectedClient?.email ?? "");
+      setPaymentFormValue("customerPhone", selectedClient?.telefonoMovil ?? "");
     }
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
 
@@ -939,7 +956,7 @@ const POSPage = () => {
           paymentDeposit: normalizeText(header.deposito, ""),
           paymentCash: normalizeText(header.efectivo, ""),
           otherDocument: normalizeText(type === "01" ? header.clienteDni : header.clienteRuc),
-          customerEmail: normalizeText(header.clienteCorreo),
+          customerPhone: normalizeText(header.notaTelefono),
           deliveryAddress: normalizeText(header.notaDireccion),
         });
       } catch (error) {
@@ -1104,33 +1121,29 @@ const POSPage = () => {
     }
   }, []);
 
-  const fetchMesasReadyToCharge = async (silent = false) => {
+  const fetchMesasReadyToCharge = useCallback(async (silent = false) => {
+    const requestId = ++mesaRequestsRef.current;
     if (!silent) setLoadingMesasReadyToCharge(true);
     try {
-      const [readyToChargeResponse, kitchenResponse] = await Promise.all([
-        apiRequest<unknown>({
-          url: buildApiUrl("/Mesa/pedidos?estado=TERMINADO"),
-          method: "GET",
-          fallback: [],
-        }),
-        apiRequest<unknown>({
-          url: buildApiUrl(
-            `/Mesa/cocina/mesas?estados=${KITCHEN_ACTIVE_STATES}`,
-          ),
-          method: "GET",
-          fallback: [],
-        }),
-      ]);
-
       const rowsByOrderId = new Map<number, MesaReadyToCharge>();
-      for (const response of [kitchenResponse, readyToChargeResponse]) {
-        const rows = parseMesasReadyPayload(response)
+      let page = 1;
+      while (true) {
+        const response = await apiRequest<unknown>({
+          url: buildApiUrl(`/Mesa/pedidos?estados=${encodeURIComponent(POS_TABLE_ORDER_STATES)}&page=${page}&pageSize=100`),
+          method: "GET",
+          fallback: null,
+        });
+        if (requestId !== mesaRequestsRef.current) return;
+        if (!Array.isArray(response)) throw new Error("Consulta de mesas fallida");
+        const rawRows = parseMesasReadyPayload(response);
+        const rows = rawRows
           .map(mapMesaReadyToCharge)
           .filter((row): row is MesaReadyToCharge => Boolean(row));
-
         for (const row of rows) {
           rowsByOrderId.set(row.idOrden, row);
         }
+        if (rawRows.length < 100) break;
+        page += 1;
       }
 
       const rows = Array.from(rowsByOrderId.values()).sort((a, b) => {
@@ -1142,29 +1155,60 @@ const POSPage = () => {
         return a.idOrden - b.idOrden;
       });
 
-      setMesasReadyToCharge(rows);
+      if (requestId === mesaRequestsRef.current) {
+        const selectedId = selectedMesaOrderIdRef.current;
+        const previous = selectedMesaRef.current;
+        const current = rows.find((row) => String(row.idOrden) === selectedId);
+        if (selectedId && (!current || (previous && String(previous.idOrden) === selectedId &&
+          (previous.idMesa !== current.idMesa || previous.estadoOrden !== current.estadoOrden || previous.total !== current.total)))) {
+          setMesaNeedsRefresh(true);
+        }
+        setMesasReadyToCharge(rows);
+      }
     } catch (error) {
+      if (requestId !== mesaRequestsRef.current) return;
       console.error("Error al listar mesas listas para cobrar", error);
       if (!silent) {
         toast.error("No se pudo cargar la lista de mesas para cobrar.");
       }
     } finally {
-      if (!silent) setLoadingMesasReadyToCharge(false);
+      if (requestId === mesaRequestsRef.current) setLoadingMesasReadyToCharge(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isReadOnly) return;
     void fetchProductCatalog();
     void fetchMesasReadyToCharge(false);
+    return () => { mesaRequestsRef.current += 1; };
+  }, [fetchMesasReadyToCharge, fetchProductCatalog, isReadOnly]);
 
-    const refreshMs = 30000;
-    const intervalId = window.setInterval(() => {
-      void fetchMesasReadyToCharge(true);
-    }, refreshMs);
-
+  const invalidateMesaSelection = (change: MesasEvent) => {
+    const ids = Array.isArray(change.mesas) ? change.mesas.filter((id) => Number.isInteger(id) && id > 0) : [];
+    const selected = selectedMesaRef.current;
+    const selectedId = selectedMesaOrderIdRef.current;
+    const affectsSelected = Boolean(selectedId) && (!ids.length || !selected || String(selected.idOrden) !== selectedId || ids.includes(selected.idMesa));
+    const affectsOpening = openingMesaIdRef.current !== null && (!ids.length || ids.includes(openingMesaIdRef.current));
+    if (affectsSelected || affectsOpening) mesaChangeVersionRef.current += 1;
+    if (affectsSelected) setMesaNeedsRefresh(true);
+    if (mesaRefreshTimerRef.current) clearTimeout(mesaRefreshTimerRef.current);
+    mesaRefreshTimerRef.current = setTimeout(() => void fetchMesasReadyToCharge(true), 250);
+  };
+  const realtimeConnected = useMesasRealtime({
+    enabled: !isReadOnly,
+    onChange: invalidateMesaSelection,
+    onSync: () => invalidateMesaSelection({}),
+    onDisconnect: () => {
+      mesaChangeVersionRef.current += 1;
+      if (selectedMesaOrderIdRef.current) setMesaNeedsRefresh(true);
+    },
+  });
+  useEffect(() => () => { if (mesaRefreshTimerRef.current) clearTimeout(mesaRefreshTimerRef.current); }, []);
+  useEffect(() => {
+    if (isReadOnly || realtimeConnected) return;
+    const intervalId = window.setInterval(() => void fetchMesasReadyToCharge(true), 30000);
     return () => window.clearInterval(intervalId);
-  }, [fetchProductCatalog, isReadOnly]);
+  }, [fetchMesasReadyToCharge, isReadOnly, realtimeConnected]);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -1205,6 +1249,9 @@ const POSPage = () => {
   }, [editingNotaId, isReadOnly]);
 
   const openMesaForPayment = async (mesa: MesaReadyToCharge) => {
+    if (openingMesaIdRef.current !== null) return;
+    openingMesaIdRef.current = mesa.idMesa;
+    const changeVersion = mesaChangeVersionRef.current;
     setLoadingMesaOrder(true);
     try {
       const serieForSelection = normalizeText(mesa.ordenSerie, "0001");
@@ -1219,6 +1266,11 @@ const POSPage = () => {
       });
 
       const selection = resolveMesaSelectionPayload(selectionResponse);
+      if (!selection || String(selection.tieneOrdenActiva).toLowerCase() !== "true") {
+        toast.error("La mesa ya no tiene un pedido activo. Actualiza el listado.");
+        void fetchMesasReadyToCharge(true);
+        return;
+      }
       const cabecera = isRecord(selection?.cabecera)
         ? (selection?.cabecera as MesaSelectionCabeceraApi)
         : null;
@@ -1226,6 +1278,11 @@ const POSPage = () => {
         cabecera?.idOrden ?? selection?.codigoPedidoOrden ?? mesa.idOrden,
         mesa.idOrden,
       );
+      if (resolvedOrderId !== mesa.idOrden) {
+        toast.error("El pedido de la mesa cambió. Selecciónala nuevamente.");
+        void fetchMesasReadyToCharge(true);
+        return;
+      }
       let rawItems = Array.isArray(selection?.detalles)
         ? (selection?.detalles as NotaDetalleApi[])
         : [];
@@ -1256,6 +1313,11 @@ const POSPage = () => {
         return;
       }
 
+      if (changeVersion !== mesaChangeVersionRef.current) {
+        toast.error("La mesa cambió mientras se cargaba. Selecciónala nuevamente.");
+        return;
+      }
+
       clearCart();
       clearEditingNota();
       setStoreItems(mappedItems);
@@ -1263,12 +1325,16 @@ const POSPage = () => {
       setEditingNotaInStore(resolvedOrderId);
       setEditingModeInStore(true);
       setSelectedMesaOrderId(String(resolvedOrderId));
+      selectedMesaRef.current = mesa;
+      selectedMesaOrderIdRef.current = String(resolvedOrderId);
+      setMesaNeedsRefresh(false);
       setProductSearch("");
       setShowCatalog(false);
     } catch (error) {
       console.error("Error al obtener detalle de mesa para cobro", error);
       toast.error("No se pudo cargar el pedido de la mesa.");
     } finally {
+      openingMesaIdRef.current = null;
       setLoadingMesaOrder(false);
     }
   };
@@ -1278,6 +1344,9 @@ const POSPage = () => {
     const resolvedOrderId = toPositiveInt(orderIdValue, 0);
     if (!resolvedOrderId) {
       setSelectedMesaOrderId("");
+      selectedMesaRef.current = null;
+      selectedMesaOrderIdRef.current = "";
+      setMesaNeedsRefresh(false);
       setProductSearch("");
       setShowCatalog(true);
       clearCart();
@@ -1378,6 +1447,10 @@ const POSPage = () => {
 
   const confirmSale = async () => {
     if (savingSaleRef.current || loadingMesaOrder || saleOutcomeUnknown) return;
+    if (selectedMesaOrderId && mesaNeedsRefresh) {
+      toast.error("La mesa cambió. Actualiza el pedido antes de cobrar.");
+      return;
+    }
     const issueDate = getPaymentFormValues("issueDate");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate) || Number.isNaN(Date.parse(`${issueDate}T00:00:00`))) {
       toast.error("Selecciona una fecha de emisión válida.");
@@ -1583,7 +1656,7 @@ const POSPage = () => {
     setPaymentFormValue("customerName", client.nombreRazon ?? "", { shouldDirty: true });
     setPaymentFormValue("customerId", selectedType === "01" ? client.ruc ?? "" : client.dni ?? "", { shouldDirty: true });
     setPaymentFormValue("otherDocument", selectedType === "01" ? client.dni ?? "" : client.ruc ?? "", { shouldDirty: true });
-    setPaymentFormValue("customerEmail", client.email ?? "", { shouldDirty: true });
+    setPaymentFormValue("customerPhone", client.telefonoMovil ?? "", { shouldDirty: true });
     setPaymentFormValue("deliveryAddress", client.direccionDespacho ?? "", { shouldDirty: true });
     setPaymentFormValue("clienteId", client.id, { shouldDirty: true });
   };
@@ -1657,6 +1730,44 @@ const POSPage = () => {
     };
   }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, viewTotal]);
 
+  const handleViewedPdfAction = async (action: "print" | "download") => {
+    if (!ticketForViewedSale || generatingViewedPdf) return;
+    setGeneratingViewedPdf(true);
+    try {
+      const { generateSaleNotePdf } = await import("@/app/pos/pages/SaleNotePdfPanel");
+      const blob = await generateSaleNotePdf(ticketForViewedSale);
+      const url = URL.createObjectURL(blob);
+      if (action === "download") {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${String(ticketForViewedSale.documentNumber || `nota-${viewNoteId}`).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+        frame.title = "Imprimir copia de la venta";
+        frame.onload = () => {
+          try {
+            frame.contentWindow?.focus();
+            frame.contentWindow?.print();
+          } catch {
+            toast.error("No se pudo abrir la impresión. Usa la pestaña PDF.");
+          }
+        };
+        frame.src = url;
+        document.body.appendChild(frame);
+        window.setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60000);
+      }
+    } catch {
+      toast.error("No se pudo generar el PDF de la venta.");
+    } finally {
+      setGeneratingViewedPdf(false);
+    }
+  };
+
   const handleRemoveCartItem = (key: number) => {
     if (isTableOrderCartLocked) {
       toast.error("El pedido de mesa no se puede eliminar desde cobro.");
@@ -1685,6 +1796,15 @@ const POSPage = () => {
 
   return (
     <div className="min-w-0 space-y-3">
+    {!isReadOnly && !realtimeConnected && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Tiempo real desconectado. Se intentará reconectar y se consultarán las mesas periódicamente.</p>}
+    {!isReadOnly && selectedMesaOrderId && mesaNeedsRefresh && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <span>El pedido seleccionado pudo cambiar. Actualízalo antes de cobrar; los productos cargados se conservan hasta entonces.</span>
+      <button type="button" disabled={loadingMesaOrder || savingSale || !mesasReadyToCharge.some((mesa) => String(mesa.idOrden) === selectedMesaOrderId)} onClick={() => {
+        const mesa = mesasReadyToCharge.find((item) => String(item.idOrden) === selectedMesaOrderId);
+        if (mesa) void openMesaForPayment(mesa);
+      }} className="rounded-md border border-amber-500 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50">Actualizar pedido</button>
+      {!mesasReadyToCharge.some((mesa) => String(mesa.idOrden) === selectedMesaOrderId) && <span>La mesa ya no figura en la lista; selecciona otra o Para llevar.</span>}
+    </div>}
     {isReadOnly && (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -1694,7 +1814,12 @@ const POSPage = () => {
             <button type="button" role="tab" aria-selected={viewTab === "pdf"} onClick={() => setViewTab("pdf")} className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "pdf" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}>PDF</button>
           </div>
         </div>
-        <span className="text-sm font-medium text-slate-600">Venta {viewNoteId} · Solo lectura</span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <button type="button" disabled title="La anulación de esta vista aún no está disponible" className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" />Anular</button>
+          <button type="button" onClick={() => navigate("/sales/pos")} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Plus className="h-4 w-4" />Nuevo</button>
+          <button type="button" onClick={() => void handleViewedPdfAction("print")} disabled={!ticketForViewedSale || generatingViewedPdf} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Printer className="h-4 w-4" />Imprimir</button>
+          <button type="button" onClick={() => void handleViewedPdfAction("download")} disabled={!ticketForViewedSale || generatingViewedPdf} className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"><FileDown className="h-4 w-4" />Descargar</button>
+        </div>
       </div>
     )}
     {loadingView && <p role="status" className="text-sm text-slate-600">Cargando venta…</p>}
@@ -1719,7 +1844,7 @@ const POSPage = () => {
             type="button"
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
             onClick={() => void confirmSale()}
-            disabled={!items.length || loadingMesaOrder || savingSale || saleOutcomeUnknown}
+            disabled={!items.length || loadingMesaOrder || savingSale || saleOutcomeUnknown || (Boolean(selectedMesaOrderId) && mesaNeedsRefresh)}
           >
             <ShoppingCart className="h-4 w-4" />
             {savingSale ? "Guardando…" : loadingMesaOrder ? "Cargando pedido…" : "Confirmar"}
@@ -1754,6 +1879,7 @@ const POSPage = () => {
                 <option value="">
                   {loadingMesasReadyToCharge ? "Cargando mesas..." : "Para llevar"}
                 </option>
+                {selectedMesaOrderId && !mesaSelectOptions.some((option) => option.value === selectedMesaOrderId) && <option value={selectedMesaOrderId}>Pedido seleccionado — actualizar</option>}
                 {mesaSelectOptions.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
@@ -1823,18 +1949,18 @@ const POSPage = () => {
                   </table>
                 </div>
                 <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 py-2">
-                  <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-72">
-                    <div className="border-r border-slate-100 px-3 py-1 text-right">
-                      <div className="text-[10px] font-semibold uppercase text-slate-400">Efectivo</div>
-                      <div className="text-sm font-semibold text-slate-700">{formatMoney(Number(paymentCash) || 0)}</div>
+                  <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-[27rem]">
+                    <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
+                      <div className="text-xs font-semibold uppercase text-slate-500">Efectivo</div>
+                      <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">{formatMoney(Number(paymentCash) || 0)}</div>
                     </div>
-                    <div className="border-r border-slate-100 px-3 py-1 text-right">
-                      <div className="text-[10px] font-semibold uppercase text-slate-400">Depósito</div>
-                      <div className="text-sm font-semibold text-slate-700">{formatMoney(Number(paymentDeposit) || 0)}</div>
+                    <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
+                      <div className="text-xs font-semibold uppercase text-slate-500">Depósito</div>
+                      <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">{formatMoney(Number(paymentDeposit) || 0)}</div>
                     </div>
-                    <div className="px-3 py-1 text-right">
-                      <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
-                      <div className="text-sm font-semibold text-slate-900">{formatMoney(totalAPagar)}</div>
+                    <div className="min-w-0 px-3 py-2 text-right sm:px-4">
+                      <div className="text-xs font-semibold uppercase text-slate-500">Total</div>
+                      <div className="break-words text-lg font-semibold tabular-nums text-slate-900 sm:text-xl">{formatMoney(totalAPagar)}</div>
                     </div>
                   </div>
                 </div>
@@ -1960,7 +2086,7 @@ const POSPage = () => {
                     onInputBlur={ensureExistingCustomerByName}
                     onOptionSelected={(option) => handleCustomerOptionSelected(option as CustomerOption | null)}
                   />
-                  <HookFormInput name="customerEmail" label="Correo" type="email" disabled />
+                  <HookFormInput name="customerPhone" label="Teléfono" type="tel" disabled />
                   <HookFormInput name="deliveryAddress" label="Dirección de despacho" placeholder="Dirección para delivery" disabled={isReadOnly} />
                 </HookForm>
 

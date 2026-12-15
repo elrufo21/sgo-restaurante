@@ -2608,7 +2608,7 @@ const PaymentPage = () => {
         );
       } else {
         toast.warning(
-          "Factura creada. El envío a OCE/SUNAT quedó pendiente de confirmación.",
+          "Factura creada. El envío a SUNAT quedó pendiente de confirmación.",
         );
       }
     } else {

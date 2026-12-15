@@ -517,7 +517,7 @@ const TicketDocument = ({
           ? "Copia de consulta. No sustituye el comprobante electrónico."
           : docType === "proforma"
           ? "Nota: No es comprobante de pago, canjear por Boleta o Factura"
-          : `Autorizado mediante Resolución de Intendencia SUNAT 0180050003180. Representación impresa de la ${docLabelForAuthorization} Electrónica. Consulta tu comprobante en: https://www.nubefact.com/buscar`,
+          : `Representación impresa de la ${docLabelForAuthorization} Electrónica.`,
       id: normalizedNoteId || "396548",
     };
   }, [

@@ -4,6 +4,22 @@ import { useBillingConfigStore } from "@/app/configuration/store/billingConfig.s
 import type { BillingProcessType } from "@/app/configuration/types/billingConfig";
 import { Download, FileUp, RefreshCw, Save } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuthStore } from "@/app/auth/store/auth.store";
+import { apiRequest } from "@/shared/helpers/apiRequest";
+import { buildApiUrl } from "@/shared/config/api";
+
+type BillingDiagnostic = {
+  listoBeta?: boolean;
+  ambiente?: string;
+  rucValido?: boolean;
+  solCompleto?: boolean;
+  certificadoLeido?: boolean;
+  clavePrivada?: boolean;
+  vigente?: boolean;
+  vencimientoUtc?: string | null;
+  mensaje?: string;
+  isAxiosError?: boolean;
+};
 
 const processOptions: Array<{ value: BillingProcessType; label: string }> = [
   { value: "BETA", label: "BETA" },
@@ -49,6 +65,32 @@ export default function BillingSettingsPage() {
   const [solPasswordTouched, setSolPasswordTouched] = useState(false);
   const [processType, setProcessType] = useState<BillingProcessType | "">("");
   const [processTypeTouched, setProcessTypeTouched] = useState(false);
+  const [diagnostic, setDiagnostic] = useState<BillingDiagnostic | null>(null);
+  const [checkingDiagnostic, setCheckingDiagnostic] = useState(false);
+
+  const handleDiagnostic = async () => {
+    const companyId = Number(useAuthStore.getState().user?.companyId);
+    if (!Number.isInteger(companyId) || companyId <= 0) {
+      toast.error("La sesión no tiene una compañía válida.");
+      return;
+    }
+    setCheckingDiagnostic(true);
+    try {
+      const response = await apiRequest<BillingDiagnostic, unknown, null>({
+        url: buildApiUrl(`/Nota/credenciales-sunat/${companyId}/diagnostico`),
+        method: "GET",
+        fallback: null,
+      });
+      if (!response || typeof response !== "object" || response.isAxiosError || typeof response.listoBeta !== "boolean") {
+        toast.error("No se pudo consultar el diagnóstico de facturación.");
+        setDiagnostic(null);
+        return;
+      }
+      setDiagnostic(response);
+    } finally {
+      setCheckingDiagnostic(false);
+    }
+  };
 
   useEffect(() => {
     void fetchConfig();
@@ -159,11 +201,12 @@ export default function BillingSettingsPage() {
     });
 
     if (!ok) {
-      toast.error("No se pudo guardar la configuración de facturación.");
+      toast.error(useBillingConfigStore.getState().saveError || "No se pudo guardar la configuración de facturación.");
       return;
     }
 
     toast.success("Configuración de facturación guardada correctamente.");
+    setDiagnostic(null);
     setCertificateFile(null);
   }, [
     certificateFile,
@@ -352,6 +395,23 @@ export default function BillingSettingsPage() {
           </div>
         </div>
 
+        <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">Diagnóstico para pruebas beta</p>
+              <p className="text-xs text-slate-600">Revisa el ambiente y el certificado guardados, sin enviar un comprobante.</p>
+            </div>
+            <button type="button" onClick={() => void handleDiagnostic()} disabled={checkingDiagnostic} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60">
+              {checkingDiagnostic ? "Verificando..." : "Verificar configuración"}
+            </button>
+          </div>
+          {diagnostic && <div role="status" className="mt-3 space-y-1 text-sm text-slate-700">
+            <p className={diagnostic.listoBeta ? "font-semibold text-green-700" : "font-semibold text-amber-800"}>{diagnostic.listoBeta ? "Configuración local lista para beta" : "Configuración beta incompleta o no activa"}</p>
+            {diagnostic.ambiente && <p>Ambiente guardado: {diagnostic.ambiente}</p>}
+            {diagnostic.ambiente && <p>RUC: {diagnostic.rucValido ? "formato válido" : "incompleto"} · SOL: {diagnostic.solCompleto ? "campos completos" : "incompleto"} · Certificado: {diagnostic.certificadoLeido && diagnostic.clavePrivada && diagnostic.vigente ? "legible y vigente" : "revisar"}</p>}
+            {diagnostic.mensaje && <p className="text-xs text-slate-600">{diagnostic.mensaje}</p>}
+          </div>}
+        </div>
         <div className="mt-6 flex justify-end">
           <button
             type="button"

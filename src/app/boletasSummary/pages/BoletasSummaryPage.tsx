@@ -1,6 +1,8 @@
 import DataTable from "@/components/DataTable";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
+import { TotalsSummary } from "@/components/common/TotalsSummary";
 import { toast } from "@/shared/ui/toast";
+import { formatDateTime } from "@/shared/helpers/formatDate";
 import { useBoletasSummaryStore } from "@/app/boletasSummary/store/boletasSummary.store";
 import type {
   BoletaSummaryDocument,
@@ -231,10 +233,7 @@ export default function BoletasSummaryPage() {
       ),
     [filteredSentRows],
   );
-  const referenceDate = useMemo(
-    () => documents[0]?.fechaEmision ?? "-",
-    [documents],
-  );
+  const referenceDate = filteredRows[0]?.fechaEmision ?? "-";
 
   const handleRefresh = useCallback(() => {
     void fetchDocuments({ includeCancelled: isCancelledMode });
@@ -271,6 +270,12 @@ export default function BoletasSummaryPage() {
           ? "No hay boletas anuladas para enviar baja."
           : "No hay boletas pendientes para enviar.",
       );
+      return;
+    }
+
+    const dates = new Set(filteredRows.map((row) => toDateOnly(row.fechaEmision)));
+    if (dates.has("") || dates.size !== 1) {
+      toast.error("Filtra las boletas de una sola fecha de emisión antes de enviar el resumen.");
       return;
     }
 
@@ -350,13 +355,10 @@ export default function BoletasSummaryPage() {
       };
     });
 
-    const detalleBaja = filteredRows.map((row, index) => ({
-      item: index + 1,
-      tipoComprobante: "03",
-      nroComprobante: safeTrim(row.serieNumero),
-      descripcion: "ANULACION DE DOCUMENTO",
-      docuId: row.docuId,
-      notaId: row.notaId,
+    const detalleBaja = detalleResumen.map((row) => ({
+      ...row,
+      statu: "3",
+      descripcion: "ANULACION DE BOLETA",
     }));
 
     const tipoProcesoRaw = Number(user.entorno ?? loginPayload.entorno ?? 3);
@@ -381,28 +383,29 @@ export default function BoletasSummaryPage() {
       usuario: currentUser || "SISTEMA",
       USUARIO_REGISTRO: currentUser || "SISTEMA",
       TIPO_DOCUMENTO: "6",
-      CODIGO: isCancelledMode ? "RA" : "RC",
+      CODIGO: "RC",
       SERIE: serieResumen,
       SECUENCIA: String(nextSequence),
       FECHA_REFERENCIA: referenceDateIso,
       FECHA_DOCUMENTO: todayIso,
       TIPO_PROCESO: tipoProceso,
-      CONTRA_FIRMA: safeTrim(
-        user.claveCertificado ?? loginPayload.claveCertificado,
-      ),
-      USUARIO_SOL_EMPRESA: safeTrim(user.usuarioSol ?? loginPayload.usuarioSol),
-      PASS_SOL_EMPRESA: safeTrim(user.claveSol ?? loginPayload.claveSol),
-      RUTA_PFX: safeTrim(
-        user.certificadoBase64 ?? loginPayload.certificadoBase64,
-      ),
+      CONTRA_FIRMA: "",
+      USUARIO_SOL_EMPRESA: "",
+      PASS_SOL_EMPRESA: "",
+      RUTA_PFX: "",
       COMPANIA_ID: Number.isFinite(companyId) && companyId > 0 ? companyId : 1,
     };
 
     const response = isCancelledMode
       ? await sendSummaryBaja({
           ...payloadBase,
-          CODIGO: "RA",
+          CODIGO: "RC",
           detalle: detalleBaja,
+          RANGO_NUMEROS: rangoNumeros,
+          SUBTOTAL: Number(totals.subTotal.toFixed(2)),
+          IGV: Number(totals.igv.toFixed(2)),
+          ICBPER: Number(totals.icbper.toFixed(2)),
+          TOTAL: Number(totals.total.toFixed(2)),
         } as BoletaSummarySendBajaPayload)
       : await sendSummary({
           ...payloadBase,
@@ -414,7 +417,7 @@ export default function BoletasSummaryPage() {
           ICBPER: Number(totals.icbper.toFixed(2)),
           TOTAL: Number(totals.total.toFixed(2)),
         } as BoletaSummarySendPayload);
-    const isSuccess = response.ok || response.flg_rta === "1";
+    const isSuccess = response.ok;
 
     if (isSuccess) {
       const ticket = safeTrim(response.ticket || response.msj_sunat);
@@ -752,12 +755,6 @@ export default function BoletasSummaryPage() {
           parsedSession?.companiaRuc ??
           loginPayload.companiaRuc,
       );
-      const usuarioSol = safeTrim(
-        row.usuarioSolEmpresa ?? user.usuarioSol ?? loginPayload.usuarioSol,
-      );
-      const passSol = safeTrim(
-        row.passSolEmpresa ?? user.claveSol ?? loginPayload.claveSol,
-      );
       const secuencia = safeTrim(row.secuencia ?? row.serie);
       const isCancelled = isCancelledSentSummary(row);
       const estado = isCancelled ? "B" : "P";
@@ -765,13 +762,11 @@ export default function BoletasSummaryPage() {
         row.tipoDocumento || (isCancelled ? "RA" : "RC"),
       );
 
-      const tipoProcesoRaw = Number(
-        row.tipoProceso ?? user.entorno ?? loginPayload.entorno ?? 3,
-      );
+      const tipoProcesoRaw = Number(row.tipoProceso ?? 0);
       const tipoProceso =
         Number.isFinite(tipoProcesoRaw) && tipoProcesoRaw > 0
           ? Math.floor(tipoProcesoRaw)
-          : 3;
+          : undefined;
       const intentosRaw = Number(row.intentos ?? 0);
       const intentos =
         Number.isFinite(intentosRaw) && intentosRaw >= 0
@@ -780,10 +775,6 @@ export default function BoletasSummaryPage() {
 
       if (!ruc) {
         toast.error("No se encontró RUC de empresa para consultar.");
-        return;
-      }
-      if (!usuarioSol || !passSol) {
-        toast.error("Faltan credenciales SOL para consultar el ticket.");
         return;
       }
       if (!secuencia) {
@@ -801,8 +792,8 @@ export default function BoletasSummaryPage() {
           ESTADO: estado,
           SECUENCIA: secuencia,
           RUC: ruc,
-          USUARIO_SOL_EMPRESA: usuarioSol,
-          PASS_SOL_EMPRESA: passSol,
+          USUARIO_SOL_EMPRESA: "",
+          PASS_SOL_EMPRESA: "",
           TIPO_DOCUMENTO: tipoDocumento,
           TIPO_PROCESO: tipoProceso,
           INTENTOS: intentos,
@@ -880,7 +871,7 @@ export default function BoletasSummaryPage() {
       }),
       columnHelper.accessor("fechaEmision", {
         header: "FechaEmision",
-        cell: (info) => info.getValue(),
+        cell: (info) => formatDateTime(info.getValue()) || info.getValue() || "-",
       }),
       columnHelper.display({
         id: "numero",
@@ -971,11 +962,12 @@ export default function BoletasSummaryPage() {
       }),
       sentColumnHelper.accessor("fechaEmision", {
         header: "Fecha Emisión",
-        cell: (info) => info.getValue(),
+        cell: (info) => formatDateTime(info.getValue()) || info.getValue() || "-",
       }),
       sentColumnHelper.accessor("fechaEnvio", {
         header: "Fecha Envío",
-        cell: (info) => info.getValue(),
+        cell: (info) => formatDateTime(info.getValue()) || info.getValue() || "-",
+        meta: { thClassName: "min-w-[11rem] whitespace-nowrap", tdClassName: "min-w-[11rem] whitespace-nowrap" },
       }),
       sentColumnHelper.display({
         id: "tipoResumen",
@@ -999,10 +991,12 @@ export default function BoletasSummaryPage() {
       sentColumnHelper.accessor("serie", {
         header: "Serie",
         cell: (info) => info.getValue(),
+        meta: { thClassName: "min-w-[10rem] whitespace-nowrap", tdClassName: "min-w-[10rem] whitespace-nowrap" },
       }),
       sentColumnHelper.accessor("rangoNumeros", {
         header: "Rango Números",
         cell: (info) => info.getValue(),
+        meta: { thClassName: "min-w-[12rem] whitespace-nowrap", tdClassName: "min-w-[12rem] whitespace-nowrap" },
       }),
       sentColumnHelper.accessor("subTotal", {
         header: "Sub Total",
@@ -1060,6 +1054,7 @@ export default function BoletasSummaryPage() {
       sentColumnHelper.accessor("usuario", {
         header: "Usuario",
         cell: (info) => info.getValue() || "-",
+        meta: { thClassName: "min-w-[10rem] whitespace-nowrap", tdClassName: "min-w-[10rem] whitespace-nowrap" },
       }),
 
       sentColumnHelper.accessor("cdr", {
@@ -1086,14 +1081,9 @@ export default function BoletasSummaryPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <BackArrowButton />
-        </div>
-      </div>
-
       <div className="rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+        <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-1">
+          <BackArrowButton className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 bg-white text-black transition-colors hover:bg-slate-100" />
           <button
             type="button"
             className={`inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
@@ -1199,35 +1189,11 @@ export default function BoletasSummaryPage() {
               </div>
             }
             footerContent={
-              <div className="flex w-full justify-end">
-                <div className="grid w-full grid-cols-2 gap-2 text-sm sm:w-auto sm:grid-cols-4">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 sm:min-w-[160px]">
-                    <p className="text-xs text-slate-500">Cant.</p>
-                    <p className="text-lg font-semibold text-slate-800">
-                      {totals.count}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 sm:min-w-[160px]">
-                    <p className="text-xs text-slate-500">SubTotal S/</p>
-                    <p className="text-lg font-semibold text-slate-800">
-                      {formatCurrency(totals.subTotal)}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 sm:min-w-[160px]">
-                    <p className="text-xs text-slate-500">IGV S/</p>
-                    <p className="text-lg font-semibold text-slate-800">
-                      {formatCurrency(totals.igv)}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-[#B23636]/25 bg-[#B23636]/10 px-3 py-2 sm:min-w-[160px]">
-                    <p className="text-xs text-[#B23636]/80">Total S/</p>
-                    <p className="text-lg font-semibold text-[#B23636]">
-                      {formatCurrency(totals.total)}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <TotalsSummary items={[
+                { label: "SubTotal S/", value: formatCurrency(totals.subTotal), className: "bg-slate-50" },
+                { label: "IGV S/", value: formatCurrency(totals.igv), className: "bg-slate-50" },
+                { label: "Total S/", value: formatCurrency(totals.total), className: "bg-[#B23636]/10", labelClassName: "text-[#B23636]/80", valueClassName: "text-[#B23636]" },
+              ]} />
             }
           />
         )
@@ -1303,34 +1269,11 @@ export default function BoletasSummaryPage() {
             </div>
           }
           footerContent={
-            <div className="flex w-full justify-end">
-              <div className="grid w-full grid-cols-2 gap-2 text-sm lg:w-auto lg:grid-cols-4">
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 lg:min-w-[140px]">
-                  <p className="text-xs text-slate-500">Cant.</p>
-                  <p className="text-lg font-semibold text-slate-800">
-                    {sentTotals.count}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 lg:min-w-[140px]">
-                  <p className="text-xs text-slate-500">SubTotal S/</p>
-                  <p className="text-lg font-semibold text-slate-800">
-                    {formatCurrency(sentTotals.subTotal)}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 lg:min-w-[140px]">
-                  <p className="text-xs text-slate-500">IGV S/</p>
-                  <p className="text-lg font-semibold text-slate-800">
-                    {formatCurrency(sentTotals.igv)}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#B23636]/25 bg-[#B23636]/10 px-3 py-2 lg:min-w-[140px]">
-                  <p className="text-xs text-[#B23636]/80">Total S/</p>
-                  <p className="text-lg font-semibold text-[#B23636]">
-                    {formatCurrency(sentTotals.total)}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <TotalsSummary items={[
+              { label: "SubTotal S/", value: formatCurrency(sentTotals.subTotal), className: "bg-slate-50" },
+              { label: "IGV S/", value: formatCurrency(sentTotals.igv), className: "bg-slate-50" },
+              { label: "Total S/", value: formatCurrency(sentTotals.total), className: "bg-[#B23636]/10", labelClassName: "text-[#B23636]/80", valueClassName: "text-[#B23636]" },
+            ]} />
           }
         />
       )}

@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig, type Method } from "axios";
 import { API_BASE_URL } from "@/shared/config/api";
+import { mesasClientId } from "@/app/tables/realtime/mesasEvents";
 
 interface ApiRequestParams<TBody = unknown, TFallback = unknown> {
   url: string;
@@ -88,6 +89,9 @@ export async function apiRequest<
 }: ApiRequestParams<TBody, TFallback>): Promise<TResponse | TFallback> {
   try {
     const headers = withAuthHeader(config.headers, url);
+    if (shouldAttachAuth(url) && /\/api\/v1\/(mesa|nota)(?:\/|\?|$)/i.test(url) && method.toUpperCase() !== "GET") {
+      (headers as Record<string, string | number | boolean>)["X-Mesas-Cliente"] = mesasClientId;
+    }
 
     const response = await axios({
       url,
@@ -102,8 +106,6 @@ export async function apiRequest<
       console.warn("⚠️ El api no existe");
       return fallback as TFallback;
     }
-    console.log("response", result);
-
     return result;
   } catch (err) {
     console.error("⚠️ Error del api", err);

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
-import TextField from "@mui/material/TextField";
+import { useForm } from "react-hook-form";
 
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormInput } from "@/components/forms/HookFormInput";
@@ -502,21 +501,39 @@ export default function CustomerFormBase({
                     }}
                   />
 
+                  <div className="md:col-span-2">
+                    <HookFormInput<CustomerFormValues>
+                      name="direccionFiscal"
+                      label="Dirección fiscal"
+                      placeholder="Ingrese dirección fiscal"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <HookFormInput<CustomerFormValues>
+                      name="direccionDespacho"
+                      label="Dirección de despacho"
+                      placeholder="Ingrese dirección de despacho"
+                    />
+                  </div>
+
+                  {mode === "edit" && (
+                    <div className="md:col-span-2">
+                      <HookFormInput<CustomerFormValues>
+                        name="fechaVisual"
+                        label="Fecha de registro"
+                        placeholder="Fecha y hora de registro"
+                        disabled
+                      />
+                    </div>
+                  )}
+
                   <HookFormInput<CustomerFormValues>
                     name="registradoPor"
                     label="Registrado por"
                     placeholder="Nombre del usuario"
                     disabled
                   />
-
-                  {mode === "edit" && (
-                    <HookFormInput<CustomerFormValues>
-                      name="fechaVisual"
-                      label="Fecha de registro"
-                      placeholder="Fecha y hora de registro"
-                      disabled
-                    />
-                  )}
 
                   <HookFormSelect<CustomerFormValues>
                     name="estado"
@@ -528,31 +545,6 @@ export default function CustomerFormBase({
                     disabled={mode === "create"}
                   />
 
-                  <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:col-span-2 md:grid-cols-2">
-                  {([
-                    { name: "direccionFiscal", label: "Dirección fiscal", placeholder: "Ingrese dirección fiscal" },
-                    { name: "direccionDespacho", label: "Dirección de despacho", placeholder: "Ingrese dirección de despacho" },
-                  ] as const).map(({ name, label, placeholder }) => (
-                    <Controller
-                      key={name}
-                      control={formMethods.control}
-                      name={name}
-                      render={({ field }) => (
-                        <TextField
-                          {...field}
-                          fullWidth
-                          multiline
-                          minRows={3}
-                          size="small"
-                          label={label}
-                          placeholder={placeholder}
-                          disabled={isSubmitting}
-                          sx={{ mt: 0.5, "& .MuiOutlinedInput-root": { borderRadius: "0.45rem", backgroundColor: "#fff" }, "& textarea": { fontSize: "0.875rem" } }}
-                        />
-                      )}
-                    />
-                  ))}
-                  </div>
                 </div>
 
                 <div className={documentPanelClassName}>

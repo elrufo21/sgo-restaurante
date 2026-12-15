@@ -120,9 +120,8 @@ const OrderNotesList = () => {
         { header: "Documento", key: "documento", width: 24 },
         { header: "Número", key: "numeroDocumento", width: 20 },
         { header: "Fecha", key: "fecha", width: 18 },
-        { header: "Código", key: "codigoCliente", width: 18 },
         { header: "Cliente", key: "cliente", width: 35 },
-        { header: "Condición", key: "notaCondicion", width: 18 },
+        { header: "Teléfono", key: "telefonoCliente", width: 18 },
         { header: "Forma Pago", key: "formaPago", width: 18 },
         { header: "Total", key: "total", width: 16 },
         { header: "Saldo", key: "saldo", width: 16 },
@@ -217,16 +216,12 @@ const OrderNotesList = () => {
         header: "Fecha",
         cell: (info) => info.getValue(),
       }),
-      columnHelper.accessor("codigoCliente", {
-        header: "Código",
-        cell: (info) => info.getValue(),
-      }),
       columnHelper.accessor("cliente", {
         header: "Cliente",
         cell: (info) => info.getValue(),
       }),
-      columnHelper.accessor("notaCondicion", {
-        header: "Condición",
+      columnHelper.accessor("telefonoCliente", {
+        header: "Teléfono",
         cell: (info) => info.getValue(),
       }),
       columnHelper.accessor("formaPago", {
@@ -279,7 +274,7 @@ const OrderNotesList = () => {
         onFilteredDataChange={setFilteredNotes}
         initialPageSize={50}
         isLoading={loading}
-        filterKeys={["notaId", "cliente", "codigoCliente", "notaCondicion", "numeroDocumento", "estado", "fecha", "documento"]}
+        filterKeys={["notaId", "cliente", "telefonoCliente", "numeroDocumento", "estado", "fecha", "documento"]}
         renderFilters={
           <LocalizationProvider
             dateAdapter={AdapterDayjs}
@@ -399,7 +394,7 @@ const OrderNotesList = () => {
             <div className="grid w-full max-w-3xl grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-3">
               <div className="border-b border-slate-200 px-4 py-3 text-right sm:border-b-0 sm:border-r">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  SOLES - EFECTIVO
+                  EFECTIVO
                 </p>
                 <p className="text-xl font-semibold text-slate-800">
                   {formatAmount(solesTotals.efectivo)}
@@ -408,7 +403,7 @@ const OrderNotesList = () => {
 
               <div className="border-b border-slate-200 px-4 py-3 text-right sm:border-b-0 sm:border-r">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  SOLES - DEP/TAR/YAPE
+                  DEP/TAR/YAPE
                 </p>
                 <p className="text-xl font-semibold text-slate-800">
                   {formatAmount(solesTotals.depTarYape)}
@@ -417,7 +412,7 @@ const OrderNotesList = () => {
 
               <div className="px-4 py-3 text-right">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  SOLES - TOTAL
+                  TOTAL
                 </p>
                 <p className="text-xl font-semibold text-slate-900">
                   {formatAmount(solesTotals.total)}

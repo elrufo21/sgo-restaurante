@@ -12,6 +12,7 @@ interface BillingConfigState {
   config: BillingConfigSummary | null;
   loading: boolean;
   saving: boolean;
+  saveError: string | null;
   fetchConfig: (companyIdOverride?: string | number) => Promise<void>;
   saveConfig: (payload: SaveBillingConfigPayload) => Promise<boolean>;
 }
@@ -296,6 +297,7 @@ export const useBillingConfigStore = create<BillingConfigState>((set, get) => ({
   config: null,
   loading: false,
   saving: false,
+  saveError: null,
 
   fetchConfig: async (companyIdOverride) => {
     const companyId = resolveCompanyId(companyIdOverride);
@@ -328,7 +330,7 @@ export const useBillingConfigStore = create<BillingConfigState>((set, get) => ({
 
   saveConfig: async (payload) => {
     const companyId = resolveCompanyId();
-    set({ saving: true });
+    set({ saving: true, saveError: null });
     try {
       const formData = new FormData();
 
@@ -348,8 +350,11 @@ export const useBillingConfigStore = create<BillingConfigState>((set, get) => ({
         fallback: null,
       });
 
-      if (isAxiosLikeError(response)) {
-        set({ saving: false });
+      if (isAxiosLikeError(response) || !response || typeof response !== "object" || !("ok" in response) || response.ok !== true) {
+        const error = response as { response?: { data?: unknown } } | null;
+        const data = error?.response?.data;
+        const message = typeof data === "string" ? data : "No se pudo guardar la configuración de facturación.";
+        set({ saving: false, saveError: message });
         return false;
       }
 

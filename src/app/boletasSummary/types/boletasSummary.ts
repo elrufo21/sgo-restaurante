@@ -144,7 +144,7 @@ export interface BoletaSummaryConsultPayload {
   USUARIO_SOL_EMPRESA: string;
   PASS_SOL_EMPRESA: string;
   TIPO_DOCUMENTO: string;
-  TIPO_PROCESO: number;
+  TIPO_PROCESO?: number;
   INTENTOS: number;
 }
 

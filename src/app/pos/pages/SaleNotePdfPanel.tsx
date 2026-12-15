@@ -4,6 +4,9 @@ import { pdf } from "@react-pdf/renderer";
 import TicketDocument, { type TicketDocumentProps } from "@/components/Ticket";
 import { toast } from "@/shared/ui/toast";
 
+export const generateSaleNotePdf = (ticket: TicketDocumentProps) =>
+  pdf(<TicketDocument {...ticket} />).toBlob();
+
 export default function SaleNotePdfPanel({ ticket }: { ticket: TicketDocumentProps }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [url, setUrl] = useState("");
@@ -18,7 +21,7 @@ export default function SaleNotePdfPanel({ ticket }: { ticket: TicketDocumentPro
     setFrameReady(false);
     setError("");
     setUrl("");
-    void pdf(<TicketDocument {...ticket} />).toBlob().then((blob) => {
+    void generateSaleNotePdf(ticket).then((blob) => {
       if (!active) return;
       createdUrl = URL.createObjectURL(blob);
       setUrl(createdUrl);

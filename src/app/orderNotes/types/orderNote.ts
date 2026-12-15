@@ -32,6 +32,8 @@ export interface OrderNoteApiItem {
   Cliente?: string | null;
   clienteRazon?: string | null;
   ClienteRazon?: string | null;
+  clienteTelefono?: string | null;
+  ClienteTelefono?: string | null;
   formaPago?: string | null;
   FormaPago?: string | null;
   notaFormaPago?: string | null;
@@ -70,6 +72,7 @@ export interface OrderNote {
   notaCondicion: string;
   fecha: string;
   cliente: string;
+  telefonoCliente: string;
   formaPago: string;
   total: string;
   acuenta: string;

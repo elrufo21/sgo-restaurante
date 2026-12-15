@@ -15,6 +15,8 @@ import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
 import { useDialogStore } from "@/app/store/dialog.store";
+import { MESAS_CHANGED_EVENT, type MesasEvent } from "@/app/tables/realtime/mesasEvents";
+import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
 import { useTablesStore } from "@/app/tables/store/tables.store";
 import type {
   RestaurantTable,
@@ -593,6 +595,7 @@ type MesaSeleccionApi = {
   correlativoTicket?: unknown;
   cabecera?: unknown;
   detalles?: unknown;
+  revision?: unknown;
 };
 
 type MesaSelectionResult = {
@@ -600,6 +603,7 @@ type MesaSelectionResult = {
   initialCode: string;
   status: TableStatus;
   mesaIds: number[];
+  revision: string;
 };
 
 type GuardarPedidoDetallePayload = {
@@ -613,6 +617,7 @@ type GuardarPedidoDetallePayload = {
 
 type GuardarPedidoPayload = {
   idOrden: number;
+  revisionMesa: string;
   clienteId: number;
   serie: string;
   numero: string;
@@ -1241,7 +1246,12 @@ const fetchOrderByMesa = async (
     mesaIds = [mesaId];
   }
 
-  return { order, initialCode, status, mesaIds };
+  const revision = safeTrim(selection.revision);
+  if (!revision) {
+    toast.error("El servidor debe actualizarse para proteger los pedidos concurrentes.");
+    return undefined;
+  }
+  return { order, initialCode, status, mesaIds, revision };
 };
 
 const resolveSerieNumeroFromOrder = (order: TableOrder) => {
@@ -1369,18 +1379,32 @@ const printDispatchTicketForMozo = async ({
   }
 };
 
+const notifyPrintAgent = async () => {
+  const response = await apiRequest<{ ok?: boolean }>({
+    url: buildApiUrl("/print-agent/test"),
+    method: "POST",
+    config: { timeout: 12000 },
+    fallback: null,
+  });
+  if (!response || isAxiosLikeError(response) || response.ok !== true) {
+    toast.warning("Pedido guardado, pero el agente de escritorio no confirmó la recepción.");
+  }
+};
+
 const buildGuardarPedidoPayload = ({
   table,
   order,
   usuario,
   mesaIds,
   mesaNamesById,
+  revisionMesa,
 }: {
   table: RestaurantTable;
   order: TableOrder;
   usuario: string;
   mesaIds: number[];
   mesaNamesById: Map<number, string>;
+  revisionMesa: string;
 }): GuardarPedidoPayload | null => {
   const { serie, numero } = resolveSerieNumeroFromOrder(order);
   const normalizedMesaIds = Array.from(
@@ -1420,6 +1444,7 @@ const buildGuardarPedidoPayload = ({
 
   return {
     idOrden: toPositiveInteger(order.backendOrderId),
+    revisionMesa,
     clienteId: 1,
     serie,
     numero,
@@ -1539,6 +1564,7 @@ type DispatchTicketLine = {
 
 type OrderDialogContentProps = {
   table: RestaurantTable;
+  mesaIds: number[];
   tableLabels: string[];
   catalog: MenuCatalogItem[];
   initialCode: string;
@@ -1554,6 +1580,7 @@ type OrderDialogContentProps = {
 
 function OrderDialogContent({
   table,
+  mesaIds,
   tableLabels,
   catalog,
   initialCode,
@@ -1593,6 +1620,15 @@ function OrderDialogContent({
   const [showVoidConfirmation, setShowVoidConfirmation] = useState(false);
   const [voidError, setVoidError] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
+  const [changedRemotely, setChangedRemotely] = useState(false);
+  useEffect(() => {
+    const onChange = (event: Event) => {
+      const change = (event as CustomEvent<MesasEvent>).detail;
+      if (!change.mesas?.length || change.mesas.some((id) => mesaIds.includes(id))) setChangedRemotely(true);
+    };
+    window.addEventListener(MESAS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(MESAS_CHANGED_EVENT, onChange);
+  }, [mesaIds]);
   const [mobileTab, setMobileTab] = useState<OrderMobileTab>("PRODUCTOS");
   const hasDraft = !initialOrder &&
     Boolean(lines.length || customerName.trim() || observation.trim());
@@ -1603,7 +1639,7 @@ function OrderDialogContent({
     () => [
       "TODOS",
       ...Array.from(new Set(catalog.map((product) => product.category)))
-        .filter(Boolean)
+        .filter((name) => Boolean(name.trim()) && name.trim().toUpperCase() !== "TODOS")
         .sort(byTableCode),
     ],
     [catalog],
@@ -1751,7 +1787,7 @@ function OrderDialogContent({
   };
 
   const handleSave = async () => {
-    if (isSaving || isVoiding) return;
+    if (isSaving || isVoiding || changedRemotely) return;
     if (lines.length === 0) {
       toast.error("Agrega productos al pedido.");
       return;
@@ -1857,7 +1893,7 @@ function OrderDialogContent({
   };
 
   const handleVoid = async () => {
-    if (isSaving || isVoiding) return;
+    if (isSaving || isVoiding || changedRemotely) return;
 
     if (!onVoid) {
       onClose();
@@ -1877,6 +1913,7 @@ function OrderDialogContent({
 
   return (
     <div className="flex h-[calc(100dvh-1rem)] min-h-[31rem] min-w-0 flex-col gap-2 sm:h-[calc(100dvh-6rem)] lg:h-[min(720px,calc(100dvh-7rem))] lg:gap-3">
+      {changedRemotely && <p role="alert" className="rounded-md bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900">La mesa pudo cambiar desde otra sesión. Cierra y vuelve a abrir el pedido antes de guardar o anular.</p>}
       <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
         ORDEN DE PEDIDO {tableLabels.join(", ")}
         <button
@@ -2262,15 +2299,17 @@ function OrderDialogContent({
               onClick={() => {
                 void handleSave();
               }}
-              disabled={isSaving || isVoiding}
+              disabled={isSaving || isVoiding || changedRemotely}
               className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white hover:bg-[#e97d00] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               {isSaving ? "Guardando..." : "Guardar"}
             </button>
             <button
               type="button"
-              disabled={isSaving || isVoiding}
+              disabled={isSaving || isVoiding || Boolean(initialOrder)}
+              title={initialOrder ? "Anula el pedido actual antes de crear uno nuevo" : undefined}
               onClick={() => {
+                if (initialOrder) return;
                 setLines([]);
                 setQuantityDrafts({});
                 setPriceDrafts({});
@@ -2279,7 +2318,7 @@ function OrderDialogContent({
                 setSearch("");
                 setCategory("TODOS");
               }}
-              className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Nuevo
             </button>
@@ -2289,7 +2328,7 @@ function OrderDialogContent({
                 setVoidError("");
                 setShowVoidConfirmation(true);
               }}
-              disabled={isSaving || isVoiding || (!onVoid && !hasDraft)}
+              disabled={isSaving || isVoiding || changedRemotely || (!onVoid && !hasDraft)}
               className="inline-flex h-11 items-center justify-center rounded-md border border-red-300 bg-red-50 px-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               {isVoiding ? "Anulando…" : "Anular"}
@@ -2731,14 +2770,46 @@ export default function TablesBoardPage() {
   const [openingTableId, setOpeningTableId] = useState<number | null>(null);
   const [loadingCombine, setLoadingCombine] = useState(false);
   const [loadingChangeTable, setLoadingChangeTable] = useState(false);
+  const selectionCacheRef = useRef(new Map<number, MesaSelectionResult>());
+  const openingTableRef = useRef<number | null>(null);
+  const selectionVersionRef = useRef(0);
+  const boardMountedRef = useRef(false);
+  const realtimeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const consumedLocationKeysRef = useRef<Set<string>>(new Set());
   const handleTableClickRef = useRef<(table: RestaurantTable) => Promise<void>>(
     async () => {},
   );
 
   useEffect(() => {
+    boardMountedRef.current = true;
+    return () => { boardMountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
     void fetchTables({ page: 1, pageSize: 100 });
   }, [fetchTables]);
+
+  useEffect(() => () => { if (realtimeRefreshTimerRef.current) clearTimeout(realtimeRefreshTimerRef.current); }, []);
+  const invalidateRealtime = (change: MesasEvent) => {
+      selectionVersionRef.current += 1;
+      const ids = Array.isArray(change.mesas) ? change.mesas.filter((id) => Number.isInteger(id) && id > 0) : [];
+      if (ids.length) {
+        ids.forEach((id) => selectionCacheRef.current.delete(id));
+      } else {
+        selectionCacheRef.current.clear();
+      }
+      window.dispatchEvent(new CustomEvent(MESAS_CHANGED_EVENT, { detail: { ...change, mesas: ids } }));
+      if (ids.length && ["OCUPADA", "LIBRE", "DISPONIBLE", "RESERVADA"].includes(String(change.estado ?? "").toUpperCase())) {
+        ids.forEach((id) => {
+          clearOrder(id);
+          setTableStatus(id, toTableStatusFromMesaSelection(change.estado));
+        });
+      } else {
+        if (realtimeRefreshTimerRef.current) clearTimeout(realtimeRefreshTimerRef.current);
+        realtimeRefreshTimerRef.current = setTimeout(() => void fetchTables({ page: 1, pageSize: 100 }), 250);
+      }
+  };
+  const realtimeConnected = useMesasRealtime({ enabled: true, onChange: invalidateRealtime, onSync: () => invalidateRealtime({}) });
 
   useEffect(() => {
     let cancelled = false;
@@ -2897,12 +2968,13 @@ export default function TablesBoardPage() {
     initialOrder?: TableOrder,
     initialCode?: string,
     linkedMesaIds?: number[],
+    revisionMesa = "",
   ) => {
     const generatedCode =
       String(initialCode ?? "").trim() || `PED-${String(Date.now()).slice(-6)}`;
     const mesasForOrder = Array.from(
       new Set(
-        (linkedMesaIds && linkedMesaIds.length > 0 ? linkedMesaIds : [table.id])
+        [table.id, ...(linkedMesaIds ?? [])]
           .map((id) => toPositiveInteger(id))
           .filter((id) => id > 0),
       ),
@@ -2916,6 +2988,7 @@ export default function TablesBoardPage() {
       content: (
         <OrderDialogContent
           table={table}
+          mesaIds={mesasForOrder}
           tableLabels={(linkedMesaIds?.length ? mesasForOrder : combinationCodesByTableId.get(table.id) ?? mesasForOrder).map((id) => mesaNamesById.get(id) || mesaLabelById(id))}
           catalog={menuCatalog}
           initialCode={generatedCode}
@@ -2937,6 +3010,7 @@ export default function TablesBoardPage() {
             }
 
             clearOrder(table.id);
+            selectionCacheRef.current.clear();
             await fetchTables({ page: 1, pageSize: 100 });
             toast.success("Pedido anulado.");
             return null;
@@ -2949,6 +3023,7 @@ export default function TablesBoardPage() {
               usuario: waiterForTicket,
               mesaIds: mesasForOrder,
               mesaNamesById,
+              revisionMesa,
             });
             if (!payload) {
               toast.error("Hay items sin producto valido. Revisa el pedido.");
@@ -2985,6 +3060,8 @@ export default function TablesBoardPage() {
               return false;
             }
 
+            selectionCacheRef.current.clear();
+
             const savedOrderId = toPositiveInteger(backendResponse.idOrden);
             const orderIdForCombine =
               savedOrderId ||
@@ -3014,6 +3091,7 @@ export default function TablesBoardPage() {
                 waiterName: waiterForTicket,
                 dispatchItems,
               });
+              void notifyPrintAgent();
             }
             await fetchTables({ page: 1, pageSize: 100 });
             setActiveTableId(table.id);
@@ -3035,6 +3113,7 @@ export default function TablesBoardPage() {
 
   const handleStatusChange = (status: TableStatus) => {
     if (!activeTable) return;
+    selectionCacheRef.current.clear();
 
     if (status === "DISPONIBLE") {
       releaseTable(activeTable.id);
@@ -3053,20 +3132,30 @@ export default function TablesBoardPage() {
       toast.error("Selecciona una mesa.");
       return;
     }
-    openOrderDialogForTable(activeTable, activeTable.order);
+    void handleTableClick(activeTable);
   };
 
   const handleTableClick = async (table: RestaurantTable) => {
-    if (openingTableId === table.id) return;
+    if (openingTableRef.current !== null) return;
 
     setActiveTableId(table.id);
+    openingTableRef.current = table.id;
     setOpeningTableId(table.id);
 
     try {
-      const selectionFromApi = await fetchOrderByMesa(table.id, "0001");
+      let selectionFromApi = selectionCacheRef.current.get(table.id);
+      if (!selectionFromApi) {
+        const version = selectionVersionRef.current;
+        selectionFromApi = await fetchOrderByMesa(table.id, "0001");
+        if (!boardMountedRef.current) return;
+        if (version !== selectionVersionRef.current) {
+          toast.info("La información de mesas cambió. Abre la mesa nuevamente.");
+          return;
+        }
+        if (selectionFromApi) selectionCacheRef.current.set(table.id, selectionFromApi);
+      }
 
       if (!selectionFromApi) {
-        openOrderDialogForTable(table, table.order);
         return;
       }
 
@@ -3089,8 +3178,10 @@ export default function TablesBoardPage() {
         selectionFromApi.order ?? undefined,
         selectionFromApi.initialCode,
         selectionFromApi.mesaIds,
+        selectionFromApi.revision,
       );
     } finally {
+      openingTableRef.current = null;
       setOpeningTableId((current) => (current === table.id ? null : current));
     }
   };
@@ -3165,6 +3256,7 @@ export default function TablesBoardPage() {
           order={activeTable.order}
           onClose={closeDialog}
           onRelease={() => {
+            selectionCacheRef.current.clear();
             releaseTable(activeTable.id);
             setActiveTableId(activeTable.id);
             closeDialog();
@@ -3186,10 +3278,12 @@ export default function TablesBoardPage() {
       return;
     }
     clearOrder(activeTable.id);
+    selectionCacheRef.current.clear();
     toast.success("Pedido anulado.");
   };
 
   const handleResetDemo = async () => {
+    selectionCacheRef.current.clear();
     const synced = await fetchTables({ page: 1, pageSize: 100 });
     if (!synced) {
       resetTables();
@@ -3245,12 +3339,6 @@ export default function TablesBoardPage() {
 
         const selectionFromApi = await fetchOrderByMesa(baseId, "0001");
         if (!selectionFromApi) {
-          openOrderDialogForTable(
-            baseTable,
-            baseTable.order,
-            undefined,
-            mesaIds,
-          );
           return;
         }
 
@@ -3273,6 +3361,7 @@ export default function TablesBoardPage() {
           selectionFromApi.order ?? undefined,
           selectionFromApi.initialCode,
           mesaIds,
+          selectionFromApi.revision,
         );
 
         toast.success(
@@ -3376,6 +3465,7 @@ export default function TablesBoardPage() {
                   return;
                 }
 
+                selectionCacheRef.current.clear();
                 await fetchTables({ page: 1, pageSize: 100 });
                 setActiveTableId(targetId);
                 closeDialog();
@@ -3403,6 +3493,7 @@ export default function TablesBoardPage() {
 
   const handleTakeAwayQuick = () => {
     if (!activeTable) return;
+    selectionCacheRef.current.clear();
     clearOrder(activeTable.id);
     releaseTable(activeTable.id);
     toast.success(`${mesaLabel(activeTable)} liberada para para llevar.`);
@@ -3417,6 +3508,7 @@ export default function TablesBoardPage() {
 
   return (
     <div className="space-y-3">
+      {!realtimeConnected && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Conexión en tiempo real no disponible. Intentando reconectar; los cambios de otros mozos pueden tardar en aparecer.</p>}
       <section className="grid grid-cols-2 gap-1 sm:gap-2">
         <article
           className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${statCardTone[1]}`}
@@ -3533,10 +3625,16 @@ export default function TablesBoardPage() {
                   <button
                     key={table.id}
                     type="button"
-                    onClick={() => {
-                      void handleTableClick(table);
+                    onClick={() => setActiveTableId(table.id)}
+                    onDoubleClick={() => void handleTableClick(table)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void handleTableClick(table);
+                      }
                     }}
-                    disabled={openingTableId === table.id}
+                    disabled={openingTableId !== null}
+                    title="Un clic para seleccionar; doble clic o Enter para abrir"
                     className={`relative min-h-[132px] rounded-2xl p-3 text-left transition ${getCardClassName(
                       {
                         table,
