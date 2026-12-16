@@ -7,9 +7,7 @@ import {
   Image,
 } from "@react-pdf/renderer";
 
-import { useEffect, useMemo, useState } from "react";
 import type { PosCartItem, PosTotals } from "@/app/pos/types/pos";
-import { generateTicketQrBase64 } from "@/components/ticketQr";
 
 export type TicketDocumentProps = {
   clientName?: string;
@@ -25,12 +23,17 @@ export type TicketDocumentProps = {
   companyRuc?: string;
   companyAddress?: string;
   companyDistrict?: string;
+  companyPhone?: string;
+  seller?: string;
+  paymentCondition?: string;
   summary?: {
     operacionGravada?: number;
     descuento?: number;
     showDiscount?: boolean;
     subtotal?: number;
     igv?: number;
+    igvRate?: number;
+    icbper?: number;
     total?: number;
   };
   preGeneratedQrBase64?: string;
@@ -79,14 +82,6 @@ const readCompanyPhoneFromStorage = (): string => {
   } catch {
     return "";
   }
-};
-
-const formatUnitPrefix = (value: unknown): string => {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-
-  const abbreviated = raw.slice(0, 3).toUpperCase();
-  return `${abbreviated}. `;
 };
 
 const UNITS = [
@@ -175,7 +170,7 @@ const threeDigitsToWords = (n: number) => {
 
 const numberToWords = (amount: number, currencyLabel = "SOLES") => {
   if (Number.isNaN(amount)) return "";
-  const value = Math.max(0, Math.floor(amount * 100)) / 100;
+  const value = Math.max(0, Math.round((amount + Number.EPSILON) * 100)) / 100;
   const integerPart = Math.floor(value);
   const cents = Math.round((value - integerPart) * 100)
     .toString()
@@ -210,499 +205,91 @@ const numberToWords = (amount: number, currencyLabel = "SOLES") => {
 };
 
 const styles = StyleSheet.create({
-  page: {
-    backgroundColor: "#fff",
-    padding: "15px",
-    fontFamily: "Helvetica",
-    fontSize: 9,
-    display: "flex",
-    flexDirection: "column",
-    width: "80mm",
-  },
-  header: {
-    marginBottom: 8,
-    textAlign: "center",
-    width: "100%",
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: "bold",
-    marginBottom: 8,
-  },
-  logo: {
-    width: 60,
-    height: 60,
-    marginBottom: 6,
-    alignSelf: "center",
-    objectFit: "contain",
-  },
-  subtitle: {
-    fontSize: 8,
-    color: "#666",
-    marginBottom: 10,
-  },
-  companyBox: {
-    borderWidth: 1,
-    borderColor: "#000",
-    borderRadius: 3,
-    padding: 6,
-    marginBottom: 8,
-    fontWeight: "bold",
-    //  backgroundColor: "#fffbeb",
-  },
-  companyText: {
-    fontSize: 8,
-    textAlign: "center",
-    marginBottom: 2,
-  },
-  sectionTitle: {
-    fontSize: 10,
-    fontWeight: "bold",
-    marginTop: 10,
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  ticketNumber: {
-    fontSize: 11,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  divider: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#ddd",
-    marginVertical: 8,
-  },
-  infoRow: {
-    flexDirection: "row",
-    marginBottom: 4,
-    fontSize: 8,
-    textTransform: "uppercase",
-  },
-  infoLabel: {
-    width: "35%",
-    fontWeight: "bold",
-  },
-  infoValue: {
-    width: "65%",
-  },
-  tableHeader: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#000",
-    paddingBottom: 4,
-    marginBottom: 6,
-    marginTop: 8,
-  },
-  tableHeaderText: {
-    fontSize: 8,
-    fontWeight: "bold",
-  },
-  colCant: {
-    width: "15%",
-  },
-  colDesc: {
-    width: "45%",
-  },
-  colPUni: {
-    width: "20%",
-    textAlign: "right",
-  },
-  colImporte: {
-    width: "20%",
-    textAlign: "right",
-  },
-  tableRow: {
-    flexDirection: "row",
-    marginBottom: 6,
-    fontSize: 8,
-  },
-  itemsCount: {
-    fontSize: 8,
-    marginTop: 6,
-    marginBottom: 6,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    marginBottom: 3,
-    fontSize: 9,
-    alignItems: "center",
-  },
-  summaryLabel: {
-    width: "55%",
-    fontWeight: "bold",
-  },
-  summaryValue: {
-    width: "45%",
-    textAlign: "right",
-  },
-  totalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: "#000",
-    alignItems: "center",
-  },
-  totalLabel: {
-    fontSize: 11,
-    fontWeight: "bold",
-  },
-  totalValue: {
-    fontSize: 12,
-    fontWeight: "bold",
-    textAlign: "right",
-  },
-  footer: {
-    marginTop: 12,
-    fontSize: 7,
-    textAlign: "center",
-    color: "#333",
-  },
-  footerText: {
-    marginBottom: 3,
-  },
-  qrPlaceholder: {
-    width: 80,
-    height: 80,
-    borderWidth: 2,
-    borderColor: "#000",
-    alignSelf: "center",
-    marginTop: 10,
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  qrText: {
-    fontSize: 8,
-  },
+  page: { backgroundColor: "#fff", paddingLeft: 12, paddingRight: 8, paddingTop: 8, paddingBottom: 8, fontFamily: "Helvetica", fontSize: 10 },
+  center: { textAlign: "center", marginBottom: 3 },
+  company: { textAlign: "center", fontSize: 10, fontWeight: "bold", marginBottom: 4 },
+  docTitle: { textAlign: "center", fontSize: 10, fontWeight: "bold", marginTop: 5, marginBottom: 4 },
+  docNumber: { textAlign: "center", fontSize: 11, fontWeight: "bold", marginBottom: 8 },
+  info: { flexDirection: "row", marginBottom: 3 },
+  label: { width: 86 },
+  value: { flex: 1 },
+  bold: { fontWeight: "bold" },
+  tableHead: { flexDirection: "row", borderTopWidth: 0.7, borderBottomWidth: 0.7, borderColor: "#000", paddingVertical: 5, marginTop: 6 },
+  item: { borderBottomWidth: 0.5, borderColor: "#000", paddingVertical: 5 },
+  itemTop: { flexDirection: "row" },
+  qty: { width: "17%" },
+  unit: { width: "11%" },
+  desc: { width: "72%" },
+  moneyRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: 3 },
+  amount: { width: "25%", textAlign: "right" },
+  itemCount: { marginVertical: 6 },
+  summary: { flexDirection: "row", marginBottom: 3, fontSize: 10 },
+  summaryLabel: { width: "58%", fontWeight: "bold" },
+  currency: { width: "12%" },
+  summaryValue: { width: "30%", textAlign: "right" },
+  words: { marginTop: 6, marginBottom: 4 },
+  footer: { marginTop: 7, fontSize: 9 },
+  qr: { width: 74, height: 74, alignSelf: "center", marginTop: 8 },
 });
-const TicketDocument = ({
-  clientName,
-  clientId,
-  clientAddress,
-  docType = "boleta",
-  paymentMethod,
-  items,
-  totals,
-  documentNumber,
-  noteId,
-  companyName,
-  companyRuc,
-  companyAddress,
-  companyDistrict,
-  summary,
-  preGeneratedQrBase64,
-  emissionDate: storedEmissionDate,
-  consultationCopy = false,
-  status,
-}: TicketDocumentProps) => {
-  const [generatedQrBase64, setGeneratedQrBase64] = useState("");
-  const companyPhoneFromStorage = useMemo(() => readCompanyPhoneFromStorage(), []);
 
-  const ticketData = useMemo(() => {
-    const hasItems = Boolean(items?.length);
-    const fallbackOperacionGravada = hasItems
-      ? Number(totals?.subTotal ?? 0)
-      : 10000;
-    const fallbackSubtotal = hasItems ? Number(totals?.total ?? 0) : 100.0;
-    const fallbackTotal = hasItems ? Number(totals?.total ?? 0) : 100.0;
-
-    const operacionGravadaValue = Number(summary?.operacionGravada);
-    const descuentoValue = Number(summary?.descuento);
-    const subtotalValue = Number(summary?.subtotal);
-    const igvValue = Number(summary?.igv);
-    const totalValue = Number(summary?.total);
-
-    const safeOperacionGravada = Number.isFinite(operacionGravadaValue)
-      ? Math.max(0, operacionGravadaValue)
-      : fallbackOperacionGravada;
-    const safeDescuento = Number.isFinite(descuentoValue)
-      ? Math.max(0, descuentoValue)
-      : 0;
-    const showDiscount = Boolean(summary?.showDiscount);
-    const safeSubtotal = Number.isFinite(subtotalValue)
-      ? Math.max(0, subtotalValue)
-      : fallbackSubtotal;
-    const safeIgv = Number.isFinite(igvValue)
-      ? Math.max(0, igvValue)
-      : Math.max(0, safeSubtotal - safeOperacionGravada);
-    const safeTotal = Number.isFinite(totalValue)
-      ? Math.max(0, totalValue)
-      : fallbackTotal;
-    const docLabel = docType === "factura" ? "RUC" : "DNI";
-    const clientDoc =
-      clientId?.trim() || (consultationCopy ? "-" : docLabel === "RUC" ? "00000000000" : "00000000");
-    const now = storedEmissionDate ? new Date(storedEmissionDate) : new Date();
-    const emissionDate = now.toLocaleDateString("es-PE");
-    const emissionDateISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const amountInWords = numberToWords(safeTotal, "SOLES");
-    const normalizedNoteId = String(noteId ?? "").trim();
-    const qrDocTypeCode =
-      docType === "factura" ? "01" : docType === "boleta" ? "03" : "";
-    const qrClientDocTypeCode = docType === "factura" ? "06" : "01";
-    const qrData = qrDocTypeCode && !consultationCopy
-      ? [
-          companyRuc?.trim() || "20601070155",
-          qrDocTypeCode,
-          documentNumber || "-",
-          safeIgv.toFixed(2),
-          safeTotal.toFixed(2),
-          emissionDateISO,
-          qrClientDocTypeCode,
-          clientDoc,
-        ].join("|")
-      : "";
-    const docLabelForAuthorization =
-      docType === "factura"
-        ? "Factura"
-        : docType === "boleta"
-          ? "Boleta"
-          : "Comprobante";
-
-    return {
-      isFactura: docType === "factura",
-      isProforma: docType === "proforma",
-      logo: consultationCopy ? "" : "/LogoManuel.png",
-      qrData,
-      companyName: companyName?.trim() || (consultationCopy ? "-" : "CONSORCIO FERRETERO ROSITA E.I.R.L."),
-      ruc: companyRuc?.trim() || (consultationCopy ? "-" : "20601070155"),
-      address: companyAddress?.trim() || (consultationCopy ? "-" : "Calle 2 Mz B Lote 1"),
-      district: companyDistrict?.trim() || (consultationCopy ? "-" : "LIMA"),
-      phones:
-        companyPhoneFromStorage ||
-        (consultationCopy ? "" : "Telef: 607-1883 / 943-296-081 / 944-284-915"),
-      documentType:
-        docType === "factura"
-          ? "FACTURA ELECTRONICA"
-          : docType === "proforma"
-            ? "PROFORMA DE VENTA"
-            : "BOLETA DE VENTA ELECTRONICA",
-      documentNumber: documentNumber || "",
-      emissionDate,
-      currency: "SOLES",
-      paymentMethod: paymentMethod ?? "AL CONTADO",
-      clientName: clientName || (consultationCopy ? "-" : "Ultimo cliente"),
-      clientAddress: clientAddress?.trim() || "-",
-      clientDNI: clientDoc,
-      clientDocLabel: docLabel,
-      seller: "ANDRE",
-      items: hasItems
-        ? (items ?? []).map((item) => ({
-            quantity: Number(item.cantidad ?? 0),
-            description: item.nombre ?? "Producto",
-            unitMeasure: item.unidadMedida ?? "",
-            unitPrice: Number(item.precio ?? 0),
-            total: Number(item.precio ?? 0) * Number(item.cantidad ?? 0),
-          }))
-        : [
-            {
-              quantity: 10.0,
-              description: "UNI CHAPA CLASICA 250 CANTOL",
-              unitMeasure: "",
-              unitPrice: 79.0,
-              total: 790.0,
-            },
-          ],
-      operacionGravada: safeOperacionGravada,
-      descuento: safeDescuento,
-      showDiscount,
-      subtotal: safeSubtotal,
-      igv: safeIgv,
-      total: safeTotal,
-      son: amountInWords,
-      authorization:
-        consultationCopy
-          ? "Copia de consulta. No sustituye el comprobante electrónico."
-          : docType === "proforma"
-          ? "Nota: No es comprobante de pago, canjear por Boleta o Factura"
-          : `Representación impresa de la ${docLabelForAuthorization} Electrónica.`,
-      id: normalizedNoteId || "396548",
-    };
-  }, [
-    clientId,
-    clientAddress,
-    clientName,
-    docType,
-    documentNumber,
-    noteId,
-    items,
-    paymentMethod,
-    totals,
-    companyName,
-    companyRuc,
-    companyAddress,
-    companyDistrict,
-    companyPhoneFromStorage,
-    summary,
-    storedEmissionDate,
-    consultationCopy,
-  ]);
-
-  useEffect(() => {
-    if (preGeneratedQrBase64) {
-      return;
-    }
-
-    if (ticketData.qrData) {
-      let active = true;
-      generateTicketQrBase64(ticketData.qrData).then((url) => {
-        if (active) setGeneratedQrBase64(url);
-      });
-      return () => {
-        active = false;
-      };
-    }
-  }, [preGeneratedQrBase64, ticketData.qrData]);
-
-  const qrBase64 =
-    preGeneratedQrBase64 || (ticketData.qrData ? generatedQrBase64 : "");
-
-  return (
-    <Document>
-      <Page size={[226, 700]} style={styles.page}>
-        <View style={styles.header}>
-          {ticketData.logo && (
-            <Image src={ticketData.logo} style={styles.logo} />
-          )}
-        </View>
-
-        <View style={styles.companyBox}>
-          <Text style={styles.companyText}>{ticketData.companyName}</Text>
-          <Text style={styles.companyText}>{ticketData.ruc}</Text>
-          <Text style={styles.companyText}>{ticketData.address}</Text>
-          <Text style={styles.companyText}>{ticketData.district}</Text>
-          <Text style={styles.companyText}>{ticketData.phones}</Text>
-        </View>
-
-        <Text style={styles.sectionTitle}>{ticketData.documentType}</Text>
-        <Text style={styles.ticketNumber}>{ticketData.documentNumber}</Text>
-
-        <View style={styles.divider} />
-
-        {String(status ?? "").trim().toUpperCase().startsWith("ANULAD") && (
-          <Text style={{ textAlign: "center", fontSize: 12, fontWeight: "bold" }}>ANULADO</Text>
-        )}
-
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Fecha Emision</Text>
-          <Text style={styles.infoValue}>: {ticketData.emissionDate}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Tipo Moneda</Text>
-          <Text style={styles.infoValue}>: {ticketData.currency}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Forma Pago</Text>
-          <Text style={styles.infoValue}>: {ticketData.paymentMethod}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Cliente</Text>
-          <Text style={styles.infoValue}>: {ticketData.clientName}</Text>
-        </View>
-
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>{ticketData.clientDocLabel}</Text>
-          <Text style={styles.infoValue}>: {ticketData.clientDNI}</Text>
-        </View>
-        {ticketData.isFactura && (
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>DIRECCION</Text>
-            <Text style={styles.infoValue}>: {ticketData.clientAddress}</Text>
-          </View>
-        )}
-
-        <View style={styles.divider} />
-
-        <View style={styles.tableHeader}>
-          <Text style={[styles.tableHeaderText, styles.colCant]}>Cant.</Text>
-          <Text style={[styles.tableHeaderText, styles.colDesc]}>
-            Descripción
-          </Text>
-          <Text style={[styles.tableHeaderText, styles.colPUni]}>P.Uni</Text>
-          <Text style={[styles.tableHeaderText, styles.colImporte]}>
-            Importe
-          </Text>
-        </View>
-
-        {ticketData.items.map((item, index) => (
-          <View key={index} style={styles.tableRow}>
-            <Text style={styles.colCant}>{item.quantity.toFixed(2)}</Text>
-            <Text style={styles.colDesc}>
-              {`${formatUnitPrefix(item.unitMeasure)}${item.description}`}
-            </Text>
-            <Text style={styles.colPUni}>{item.unitPrice.toFixed(2)}</Text>
-            <Text style={styles.colImporte}>{item.total.toFixed(2)}</Text>
-          </View>
-        ))}
-
-        <Text style={styles.itemsCount}>items: {ticketData.items.length}</Text>
-
-        <View style={styles.divider} />
-
-        {!ticketData.isProforma && !consultationCopy && (
-          <>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>OP.GRAVADA :</Text>
-              <Text style={styles.summaryValue}>
-                S/ {ticketData.operacionGravada.toFixed(2)}
-              </Text>
-            </View>
-            {ticketData.showDiscount && (
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>DESCUENTO :</Text>
-                <Text style={styles.summaryValue}>
-                  S/ {ticketData.descuento.toFixed(2)}
-                </Text>
-              </View>
-            )}
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>SUBTOTAL :</Text>
-              <Text style={styles.summaryValue}>
-                S/ {ticketData.subtotal.toFixed(2)}
-              </Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>I.G.V. :</Text>
-              <Text style={styles.summaryValue}>
-                S/ {ticketData.igv.toFixed(2)}
-              </Text>
-            </View>
-          </>
-        )}
-        {/* Totals are still shown for all document types */}
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>TOTAL :</Text>
-          <Text style={styles.totalValue}>
-            S/ {ticketData.total.toFixed(2)}
-          </Text>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>SON: {ticketData.son}</Text>
-          {ticketData.authorization ? (
-            <Text style={styles.footerText}>{ticketData.authorization}</Text>
-          ) : null}
-          <Text style={styles.footerText}>ID: {ticketData.id}</Text>
-        </View>
-
-        <View>
-          {qrBase64 && (
-            <Image
-              src={qrBase64}
-              style={{
-                width: 80,
-                height: 80,
-                alignSelf: "center",
-                marginTop: 10,
-              }}
-            />
-          )}
-        </View>
-      </Page>
-    </Document>
-  );
+const TicketDocument = (props: TicketDocumentProps) => {
+  const { docType = "boleta", items = [], summary, totals, consultationCopy = false } = props;
+  const money = (value: unknown) => {
+    const n = Number(value);
+    return (Number.isFinite(n) ? n : 0).toFixed(2);
+  };
+  const value = (v: unknown) => String(v ?? "").trim() || "-";
+  const date = props.emissionDate ? new Date(props.emissionDate) : null;
+  const dateText = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).replace(",", "")
+    : "-";
+  const total = Number(summary?.total ?? totals?.total ?? 0);
+  const discount = Number(summary?.descuento ?? 0);
+  const gravada = Number(summary?.operacionGravada ?? 0);
+  const subtotal = Number(summary?.subtotal ?? gravada);
+  const igv = Number(summary?.igv ?? 0);
+  const rate = summary?.igvRate;
+  const typeName = docType === "factura" ? "FACTURA ELECTRÓNICA" : docType === "boleta" ? "BOLETA DE VENTA ELECTRÓNICA" : "PROFORMA DE VENTA";
+  const representation = docType === "factura" ? "Factura Electrónica" : "Boleta de Venta Electrónica";
+  const companyPhone = normalizePhoneLine(props.companyPhone || readCompanyPhoneFromStorage());
+  const info = (label: string, text: unknown, bold = false) => <View style={styles.info}><Text style={styles.label}>{label}:</Text><Text style={[styles.value, ...(bold ? [styles.bold] : [])]}>{value(text)}</Text></View>;
+  const totalRow = (label: string, amount: unknown) => <View style={styles.summary}><Text style={styles.summaryLabel}>{label}</Text><Text style={styles.currency}>S/</Text><Text style={styles.summaryValue}>{money(amount)}</Text></View>;
+  return <Document><Page size={{ width: 226 }} wrap={false} style={styles.page}>
+    <Text style={styles.company}>{value(props.companyName)}</Text>
+    <Text style={styles.center}>R.U.C. {value(props.companyRuc)}</Text>
+    <Text style={styles.center}>{value(props.companyAddress)}</Text>
+    {props.companyDistrict ? <Text style={styles.center}>{props.companyDistrict}</Text> : null}
+    {companyPhone ? <Text style={styles.center}>{/^tel/i.test(companyPhone) ? companyPhone : `Telef: ${companyPhone}`}</Text> : null}
+    <Text style={styles.docTitle}>{typeName}</Text>
+    <Text style={styles.docNumber}>{value(props.documentNumber)}</Text>
+    {String(props.status ?? "").trim().toUpperCase().startsWith("ANULAD") && <Text style={[styles.center, styles.bold]}>ANULADO</Text>}
+    {info("FECHA EMISIÓN", dateText)}
+    {info("TIPO MONEDA", "SOLES")}
+    {info("FORMA PAGO", props.paymentCondition || props.paymentMethod)}
+    {info("SEÑOR(A)", props.clientName, true)}
+    {info("DIRECCIÓN", props.clientAddress)}
+    {info("DOC. IDENT.", props.clientId)}
+    {info("VENDEDOR(A)", props.seller)}
+    <View style={styles.tableHead} fixed><Text style={styles.qty}>Cant.</Text><Text style={styles.unit}>Uni</Text><Text style={{ width: "22%" }}>Descrip.</Text><Text style={styles.amount}>P. Uni</Text><Text style={styles.amount}>Importe</Text></View>
+    {items.map((item, index) => <View key={`${item.productId}-${index}`} style={styles.item} wrap={false}>
+      <View style={styles.itemTop}><Text style={styles.qty}>{money(item.cantidad)}</Text><Text style={styles.unit}>{value(item.unidadMedida)}</Text><Text style={styles.desc}>{value(item.nombre)}</Text></View>
+      <View style={styles.moneyRow}><Text style={styles.amount}>{money(item.precio)}</Text><Text style={styles.amount}>{money(Number(item.precio) * Number(item.cantidad))}</Text></View>
+    </View>)}
+    <Text style={styles.itemCount}>Items: {items.length}</Text>
+    {docType !== "proforma" && !consultationCopy && <>
+      {totalRow("OP GRAVADA.", gravada)}{totalRow("DESCUENTO.", discount)}{totalRow("SUB TOTAL.", subtotal)}
+      {totalRow(`I.G.V.${typeof rate === "number" && Number.isFinite(rate) ? ` (${Number(rate.toFixed(2))}%)` : ""}`, igv)}
+      {totalRow("ICBPER.", summary?.icbper ?? 0)}
+    </>}
+    {totalRow("IMPORTE TOTAL.", total)}
+    <Text style={styles.words}>SON:</Text><Text>{numberToWords(total, "SOLES")}</Text>
+    <View style={styles.footer}>
+      <Text>{consultationCopy ? "Copia de consulta. No sustituye el comprobante electrónico." : docType === "proforma" ? "No es comprobante de pago. Canjear por boleta o factura." : `Representación impresa de la ${representation}.`}</Text>
+      {docType !== "proforma" && !consultationCopy && <><Text>Consulta tu comprobante en:</Text><Text>https://e-consulta.sunat.gob.pe/</Text><Text>ol-ti-itconsvalicpe/ConsValiCpe.htm</Text></>}
+      <Text>ID: {value(props.noteId)}</Text>
+    </View>
+    {props.preGeneratedQrBase64 && !consultationCopy && <Image src={props.preGeneratedQrBase64} style={styles.qr} />}
+  </Page></Document>;
 };
 
 export default TicketDocument;

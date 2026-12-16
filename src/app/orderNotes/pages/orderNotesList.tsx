@@ -163,10 +163,15 @@ const OrderNotesList = () => {
         const formaPago = String(note.formaPago ?? "").toUpperCase();
         const isCash =
           formaPago.includes("EFECT") || formaPago.includes("CONTADO");
+        const isNonCash = /TARJETA|YAPE|DEPOSITO|DEPÓSITO|TRANSFERENCIA/.test(formaPago);
 
-        if (isCash) {
+        if (isCash && isNonCash && note.efectivo && parseAmount(note.efectivo) > 0 && parseAmount(note.efectivo) < amount) {
+          const cash = parseAmount(note.efectivo);
+          acc.efectivo += cash;
+          acc.depTarYape += amount - cash;
+        } else if (isCash) {
           acc.efectivo += amount;
-        } else if (/TARJETA|YAPE|DEPOSITO|DEPÓSITO|TRANSFERENCIA/.test(formaPago)) {
+        } else if (isNonCash) {
           acc.depTarYape += amount;
         }
         acc.total += amount;

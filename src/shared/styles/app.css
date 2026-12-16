@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Hide the browser's native increment controls across the application. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
 :root {
   --app-shell-header-h: 4rem;
   --app-shell-main-px: 1.5rem;

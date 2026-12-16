@@ -1,3 +1,6 @@
+import { printWithAgent } from "@/shared/helpers/printWithAgent";
+import { loadTicketCompany, type TicketCompany } from "@/app/pos/pages/ticketCompany";
+import { useCompanyIgv } from "@/app/pos/hooks/useCompanyIgv";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router";
@@ -11,13 +14,13 @@ import {
   UserPlus,
   Trash2,
 } from "lucide-react";
-import { PDFViewer, pdf } from "@react-pdf/renderer";
+import { PDFViewer } from "@react-pdf/renderer";
 import { useForm, useWatch } from "react-hook-form";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
 import { toast } from "@/shared/ui/toast";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
 import TicketDocument from "@/components/Ticket";
-import { generateTicketQrBase64 } from "@/components/ticketQr";
+import { generateSaleNotePdf } from "@/app/pos/pages/generateSaleNotePdf";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormSelect } from "@/components/forms/HookFormSelect";
@@ -32,7 +35,6 @@ import type { PosCartItem } from "@/app/pos/types/pos";
 import type { Client } from "@/app/customers/types/customer";
 import { buildApiUrl } from "@/shared/config/api";
 import {
-  IGV_FACTOR,
   buildSaleMonetarySummary,
   normalizeSunatUnitCode,
   roundCurrency,
@@ -134,6 +136,7 @@ const PaymentPage = () => {
   const location = useLocation();
   const { pathname, search } = location;
   const navigate = useNavigate();
+  const tasaIgv = useCompanyIgv();
   const items = usePosStore((s) => s.items);
   const totals = usePosStore(selectTotals);
   const updateQuantity = usePosStore((s) => s.updateQuantity);
@@ -844,10 +847,11 @@ const PaymentPage = () => {
         unitPrice: Number(item.precio ?? 0),
         unitMeasure: item.unidadMedida ?? "UND",
       })),
+      porcentajeIgv: tasaIgv ?? 18,
       pricesIncludeIgv: true,
       targetTotalWithIgv: discountedTotal,
     });
-  }, [discountedTotal, isProforma, safeItemsForFiscal]);
+  }, [discountedTotal, isProforma, safeItemsForFiscal, tasaIgv]);
   const gravada = isProforma
     ? discountedTotal
     : roundCurrency(monetarySummary.subtotalWithoutIgv);
@@ -1880,6 +1884,15 @@ const PaymentPage = () => {
     [docLabel],
   );
 
+  const [ticketCompany, setTicketCompany] = useState<TicketCompany | null>(null);
+  const [ticketCompanyError, setTicketCompanyError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void loadTicketCompany().then((company) => { if (active) setTicketCompany(company); })
+      .catch(() => { if (active) setTicketCompanyError("No se pudieron cargar los datos de la empresa para el comprobante."); });
+    return () => { active = false; };
+  }, []);
+
   const ticketPreviewProps = useMemo(() => {
     const safeItems = itemsToRender.length ? itemsToRender : purchasedItems;
     const safeTotals = itemsToRender.length ? totalsToRender : paidTotals;
@@ -1901,6 +1914,9 @@ const PaymentPage = () => {
         "-",
       docType: docTypeForTicket,
       paymentMethod,
+      paymentCondition: "ALCONTADO",
+      seller: resolvedNotaUsuario,
+      emissionDate: new Date().toISOString(),
       items: safeItems,
       totals: safeTotals,
       noteId: notaId,
@@ -1908,21 +1924,22 @@ const PaymentPage = () => {
         operacionGravada: Number(gravada.toFixed(2)),
         descuento: Number(descuento.toFixed(2)),
         showDiscount: applyDiscount,
-        subtotal: Number(documentTotalWithIgv.toFixed(2)),
+        subtotal: Number(gravada.toFixed(2)),
         igv: Number(igvAmount.toFixed(2)),
-        total: Number(totalAPagar.toFixed(2)),
+        igvRate: tasaIgv ?? undefined,
+        total: Number(documentTotalWithIgv.toFixed(2)),
       },
       documentNumber,
       companyName:
-        companyCommercialFromSession ||
-        companyNameFromSession ||
-        "CONSORCIO FERRETERO ROSITA E.I.R.L.",
-      companyRuc: companyRucFromSession || "20601070155",
-      companyAddress: companyAddressSunatFromSession || "Calle 2 Mz B Lote 1",
-      companyDistrict: companyUbigeoNameFromSession || "LIMA",
+        companyNameFromSession || companyCommercialFromSession,
+      companyRuc: companyRucFromSession,
+      companyAddress: companyAddressSunatFromSession,
+      companyDistrict: companyUbigeoNameFromSession,
+      ...(ticketCompany ?? {}),
     };
   }, [
     selectedDocument,
+    ticketCompany,
     uniqueClients,
     clienteId,
     customerName,
@@ -1930,6 +1947,8 @@ const PaymentPage = () => {
     documentNumber,
     notaId,
     paymentMethod,
+    resolvedNotaUsuario,
+    tasaIgv,
     itemsToRender,
     totalsToRender,
     purchasedItems,
@@ -2084,6 +2103,7 @@ const PaymentPage = () => {
   }, [notaId, hasLoadedNotaMeta]);
 
   const confirmPayment = async () => {
+    if (docTypeCode !== "101" && tasaIgv === null) { toast.error("No se pudo cargar la tasa IGV de la compañía."); return; }
     if (isReadOnlyNoteView) return;
     if (!ensureExistingCustomerByName(getValues("customerName"))) return;
     if (!ensureFacturaCustomerAndRuc()) return;
@@ -2194,11 +2214,11 @@ const PaymentPage = () => {
     if (isFactura) {
       const notaSubtotal = roundCurrency(Number(editNota.notaSubtotal ?? 0));
       const notaTotal = roundCurrency(Number(editNota.notaTotal ?? 0));
-      const expectedSubtotalByTotal = roundCurrency(notaTotal / IGV_FACTOR);
+      const expectedSubtotalByTotal = roundCurrency(notaTotal / (1 + (tasaIgv ?? 18) / 100));
 
       if (notaSubtotal !== expectedSubtotalByTotal) {
         toast.error(
-          "Factura inconsistente: subtotal debe ser round(total / 1.18, 2).",
+          "Factura inconsistente: subtotal no coincide con la tasa IGV configurada.",
         );
         return;
       }
@@ -2307,7 +2327,7 @@ const PaymentPage = () => {
           ? buildApiUrl("/Nota/editarOrden")
           : buildApiUrl("/Nota/crearOrden"),
       method: shouldUseGuardarEndpoint ? "POST" : isEditing ? "PUT" : "POST",
-      data: shouldUseGuardarEndpoint ? guardarPayload : editPayloadForApi,
+      data: { ...(shouldUseGuardarEndpoint ? guardarPayload : editPayloadForApi), porcentajeIgv: tasaIgv },
       config: {
         headers: {
           Accept: "*/*",
@@ -2868,49 +2888,10 @@ const PaymentPage = () => {
     }
   }, [isTableChargeFlow, mesaChargeOrderId, notaId, routeNotaId, setValue]);
 
-  const createComprobanteBlob = useCallback(async () => {
-    const clean = (value: unknown) => String(value ?? "").trim();
-    const now = new Date();
-    const emissionDateISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const qrDocTypeCode =
-      ticketPreviewProps.docType === "factura"
-        ? "01"
-        : ticketPreviewProps.docType === "boleta"
-          ? "03"
-          : "";
-    const qrClientDocTypeCode =
-      ticketPreviewProps.docType === "factura" ? "06" : "01";
-    const qrClientDoc =
-      clean(ticketPreviewProps.clientId) ||
-      (qrClientDocTypeCode === "06" ? "00000000000" : "00000000");
-    const qrIgv = Number(ticketPreviewProps.summary?.igv);
-    const qrTotal = Number(ticketPreviewProps.summary?.total);
-    const safeQrIgv = Number.isFinite(qrIgv) ? Math.max(0, qrIgv) : 0;
-    const safeQrTotal = Number.isFinite(qrTotal) ? Math.max(0, qrTotal) : 0;
-
-    let preGeneratedQrBase64 = "";
-    if (qrDocTypeCode) {
-      const qrData = [
-        clean(ticketPreviewProps.companyRuc) || "20601070155",
-        qrDocTypeCode,
-        clean(ticketPreviewProps.documentNumber) || "-",
-        safeQrIgv.toFixed(2),
-        safeQrTotal.toFixed(2),
-        emissionDateISO,
-        qrClientDocTypeCode,
-        qrClientDoc,
-      ].join("|");
-
-      preGeneratedQrBase64 = await generateTicketQrBase64(qrData);
-    }
-
-    return pdf(
-      <TicketDocument
-        {...ticketPreviewProps}
-        preGeneratedQrBase64={preGeneratedQrBase64}
-      />,
-    ).toBlob();
-  }, [ticketPreviewProps]);
+  const createComprobanteBlob = useCallback(
+    () => generateSaleNotePdf(ticketPreviewProps),
+    [ticketPreviewProps],
+  );
 
   const getComprobanteFileName = useCallback(() => {
     const safeCorrelative =
@@ -3014,19 +2995,9 @@ const PaymentPage = () => {
 
     try {
       setIsPrinting(true);
-      await createComprobanteBlob();
-
-      /** const res = await fetch("http://localhost:3000/print", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdfBase64: base64, printerName }),
-      });
-      const data = await res.json(); 
-       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Error al imprimir");
-      }
-      toast.success("Impresión enviada");
-      */
+      const blob = await createComprobanteBlob();
+      await printWithAgent(blob, "comprobante");
+      toast.success("Comprobante enviado a la impresora por el agente.");
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "No se pudo imprimir";
@@ -3337,7 +3308,7 @@ const PaymentPage = () => {
   const PdfViewerCard = (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {isPdfEnabled ? (
-        canPreviewPdf ? (
+        canPreviewPdf && ticketCompany ? (
           <div className="h-[68vh] min-h-[420px] sm:h-[620px]">
             <PDFViewer
               key={previewKey}
@@ -3349,7 +3320,7 @@ const PaymentPage = () => {
           </div>
         ) : (
           <div className="p-4 text-xs text-gray-500">
-            Cargando vista previa del comprobante...
+            {ticketCompanyError || "Cargando vista previa del comprobante..."}
           </div>
         )
       ) : (
@@ -3730,7 +3701,7 @@ const PaymentPage = () => {
             <span className="font-semibold">S/ {gravada.toFixed(2)}</span>
           </div>
           <div className="flex justify-between text-sm text-gray-700">
-            <span>IGV (18%)</span>
+            <span>IGV ({tasaIgv ?? "—"}%)</span>
             <span className="font-semibold">S/ {igvAmount.toFixed(2)}</span>
           </div>
           <div className="flex justify-between text-base font-bold text-slate-800">

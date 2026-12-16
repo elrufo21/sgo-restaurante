@@ -246,6 +246,7 @@ const mapApiToOrderNote = (item: OrderNoteApiItem, index: number): OrderNote => 
     cliente,
     telefonoCliente: normalizeText(item?.clienteTelefono ?? item?.ClienteTelefono, "-") || "-",
     formaPago,
+    efectivo: normalizeText(item?.efectivo ?? item?.Efectivo ?? item?.notaEfectivo ?? item?.NotaEfectivo),
     total,
     acuenta: rawAcuenta || "0.00",
     saldo: rawSaldo || "0.00",
@@ -488,7 +489,7 @@ const parseResultStringToSendNote = (resultString: string): SendNote | null => {
 
 let latestNotesRequest = 0;
 
-export const useOrderNoteStore = create<OrderNoteState>((set, get) => ({
+export const useOrderNoteStore = create<OrderNoteState>((set) => ({
   notes: [],
   loading: false,
   page: 1,

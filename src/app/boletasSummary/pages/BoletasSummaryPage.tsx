@@ -3,6 +3,9 @@ import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { TotalsSummary } from "@/components/common/TotalsSummary";
 import { toast } from "@/shared/ui/toast";
 import { formatDateTime } from "@/shared/helpers/formatDate";
+import { downloadCpeFile } from "@/shared/helpers/downloadCpeFile";
+import { apiRequest } from "@/shared/helpers/apiRequest";
+import { buildApiUrl } from "@/shared/config/api";
 import { useBoletasSummaryStore } from "@/app/boletasSummary/store/boletasSummary.store";
 import type {
   BoletaSummaryDocument,
@@ -449,6 +452,7 @@ export default function BoletasSummaryPage() {
               "SUNAT devolvió un ticket, pero no se confirmó el registro. Consulta el estado antes de reenviar.",
         );
       }
+      if (response.archivos && !response.archivos.ok) toast.warning(response.archivos.mensaje || "No se pudo completar el archivo del resumen.");
 
       setSentDateFrom(sentRangeFrom);
       setSentDateTo(sentRangeTo);
@@ -807,6 +811,7 @@ export default function BoletasSummaryPage() {
         const message = safeTrim(response.mensaje || response.msj_sunat);
 
         if (response.ok) {
+          if (response.archivo_cdr && !response.archivo_cdr.ok) toast.warning(response.archivo_cdr.mensaje || "No se pudo subir el CDR a Cloudinary.");
           if (action === "reintentar") {
             const nextTry =
               response.intentos !== null ? response.intentos : intentos + 1;
@@ -958,6 +963,14 @@ export default function BoletasSummaryPage() {
                   : "Consultar"}
             </button>
           );
+        },
+      }),
+      sentColumnHelper.display({
+        id: "archivos",
+        header: "Archivos",
+        cell: ({ row }) => {
+          const id = Number(row.original.resumenId || row.original.id);
+          return <div className="flex gap-2">{["XML", "CDR"].map((tipo) => <button key={tipo} type="button" className="text-sm font-medium text-blue-600" onClick={() => void downloadCpeFile(`/Nota/resumen/${id}/archivos/${tipo}`, `${tipo}-resumen-${id}.xml`).catch(() => toast.error(`El ${tipo} todavía no está disponible.`))}>{tipo}</button>)}<button type="button" className="text-sm font-medium text-blue-600" onClick={() => void (async () => { const result = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/resumen/${id}/archivos/reintentar`), method: "POST" }); if (result && typeof result === "object" && "ok" in result && result.ok === true) toast.success("Archivos pendientes procesados."); else toast.error("No se pudieron subir los archivos pendientes."); })()}>Reintentar</button></div>;
         },
       }),
       sentColumnHelper.accessor("fechaEmision", {

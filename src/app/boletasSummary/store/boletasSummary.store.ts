@@ -809,6 +809,7 @@ const parseSendSummaryResponse = (payload: unknown): BoletaSummarySendResponse =
     ),
     tipo_proceso_usado: tipoProceso > 0 ? tipoProceso : null,
     registro_bd: registroBd,
+    archivos: asRecord(record.archivos) ? { ok: toBoolean(asRecord(record.archivos)?.ok), mensaje: normalizeText(asRecord(record.archivos)?.mensaje) } : null,
   };
 };
 
@@ -911,6 +912,7 @@ const parseConsultSummaryResponse = (
     cdr_recibido: toBoolean(
       record.cdr_recibido ?? record.cdrRecibido ?? record.CdrRecibido ?? false,
     ),
+    archivo_cdr: asRecord(record.archivo_cdr) ? { ok: toBoolean(asRecord(record.archivo_cdr)?.ok), mensaje: normalizeText(asRecord(record.archivo_cdr)?.mensaje) } : null,
     cdr_base64: normalizeText(
       record.cdr_base64 ?? record.cdrBase64 ?? record.CdrBase64,
       "",

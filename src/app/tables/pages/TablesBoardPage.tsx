@@ -1,3 +1,4 @@
+import { printWithAgent } from "@/shared/helpers/printWithAgent";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
@@ -725,17 +726,6 @@ const resolveSessionUsername = () => {
   }
 };
 
-const resolveSessionToken = () => {
-  if (typeof window === "undefined") return "";
-  try {
-    const raw = window.localStorage.getItem("sgo.auth.session");
-    if (!raw) return "";
-    const parsed = JSON.parse(raw) as { token?: unknown };
-    return safeTrim(parsed?.token);
-  } catch {
-    return "";
-  }
-};
 
 const normalizeRawCatalogPayload = (payload: unknown, depth = 0): string => {
   if (depth > 3) return "";
@@ -1321,14 +1311,6 @@ const printDispatchTicketForMozo = async ({
   dispatchItems: DispatchTicketLine[];
 }) => {
   try {
-    const token = resolveSessionToken();
-    if (!token) {
-      toast.error(
-        "No hay sesion activa. Vuelve a iniciar sesion para imprimir.",
-      );
-      return;
-    }
-
     const [{ pdf }, { default: DispatchTicket }] = await Promise.all([
       import("@react-pdf/renderer"),
       import("@/components/DispatchTicket"),
@@ -1346,48 +1328,10 @@ const printDispatchTicketForMozo = async ({
       />,
     ).toBlob();
 
-    const orderNumberForFile = buildDispatchOrderNumber(order).replace(
-      /[^a-zA-Z0-9-_]/g,
-      "_",
-    );
-    const formData = new FormData();
-    formData.append("file", blob, `despacho-${orderNumberForFile}.pdf`);
-
-    const printResponse = await apiRequest<unknown, FormData>({
-      url: buildApiUrl("/print/pdf"),
-      method: "POST",
-      data: formData,
-      config: {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-      fallback: null,
-    });
-
-    if (isAxiosLikeError(printResponse)) {
-      const message =
-        parseApiErrorMessage(
-          (printResponse as { response?: { data?: unknown } })?.response?.data,
-        ) || "No se pudo enviar el ticket a impresion.";
-      toast.error(message);
-      return;
-    }
+    await printWithAgent(blob, "despacho");
   } catch (error) {
     console.error("Error al generar ticket de despacho", error);
-    toast.error("No se pudo generar el ticket de despacho.");
-  }
-};
-
-const notifyPrintAgent = async () => {
-  const response = await apiRequest<{ ok?: boolean }>({
-    url: buildApiUrl("/print-agent/test"),
-    method: "POST",
-    config: { timeout: 12000 },
-    fallback: null,
-  });
-  if (!response || isAxiosLikeError(response) || response.ok !== true) {
-    toast.warning("Pedido guardado, pero el agente de escritorio no confirmó la recepción.");
+    toast.error(error instanceof Error ? error.message : "No se pudo imprimir el ticket de despacho.");
   }
 };
 
@@ -3091,7 +3035,6 @@ export default function TablesBoardPage() {
                 waiterName: waiterForTicket,
                 dispatchItems,
               });
-              void notifyPrintAgent();
             }
             await fetchTables({ page: 1, pageSize: 100 });
             setActiveTableId(table.id);

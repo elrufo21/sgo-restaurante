@@ -116,6 +116,7 @@ export interface BoletaSummarySendBajaPayload
 }
 
 export interface BoletaSummarySendResponse {
+  archivos?: { ok: boolean; mensaje: string } | null;
   ok: boolean;
   flg_rta: string;
   mensaje: string;
@@ -149,6 +150,7 @@ export interface BoletaSummaryConsultPayload {
 }
 
 export interface BoletaSummaryConsultResponse {
+  archivo_cdr?: { ok: boolean; mensaje: string } | null;
   ok: boolean;
   accion: string;
   mensaje: string;

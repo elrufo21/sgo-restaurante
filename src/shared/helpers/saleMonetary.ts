@@ -94,8 +94,10 @@ export const buildSaleMonetarySummary = (options: {
   lines: SaleMonetaryInputLine[];
   pricesIncludeIgv?: boolean;
   targetTotalWithIgv?: number | null;
+  porcentajeIgv?: number;
 }): SaleMonetarySummary => {
-  const { lines, pricesIncludeIgv = true, targetTotalWithIgv = null } = options;
+  const { lines, pricesIncludeIgv = true, targetTotalWithIgv = null, porcentajeIgv = 18 } = options;
+  const factor = 1 + porcentajeIgv / 100;
 
   const sanitizedLines = lines.map((line) => {
     const quantityRaw = Number(line.quantity ?? 0);
@@ -116,7 +118,7 @@ export const buildSaleMonetarySummary = (options: {
     }
 
     const subtotalWithoutIgv = roundCurrency(line.quantity * line.unitPrice);
-    return roundCurrency(subtotalWithoutIgv * IGV_FACTOR);
+    return roundCurrency(subtotalWithoutIgv * factor);
   });
 
   const baseTotalWithIgv = sumCurrency(baseGrossByLine);
@@ -130,7 +132,7 @@ export const buildSaleMonetarySummary = (options: {
       ? baseGrossByLine
       : allocateAmountProportionally(baseGrossByLine, totalWithIgv);
 
-  const targetSubtotalWithoutIgv = roundCurrency(totalWithIgv / IGV_FACTOR);
+  const targetSubtotalWithoutIgv = roundCurrency(totalWithIgv / factor);
   const subtotalByLine = allocateAmountProportionally(
     adjustedGrossByLine,
     targetSubtotalWithoutIgv,

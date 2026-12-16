@@ -1,3 +1,4 @@
+import { useCompanyIgv } from "@/app/pos/hooks/useCompanyIgv";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useForm } from "react-hook-form";
@@ -23,6 +24,7 @@ import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
 import { useClientsStore } from "@/app/customers/store/customers.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
+import type { AuthUser } from "@/app/auth/store/auth.store";
 import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
 import type { MesasEvent } from "@/app/tables/realtime/mesasEvents";
 import CustomerDialogContent from "@/app/customers/components/CustomerDialogContent";
@@ -35,6 +37,8 @@ import type { Client } from "@/app/customers/types/customer";
 import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
+import { printWithAgent } from "@/shared/helpers/printWithAgent";
+import { downloadCpeFile } from "@/shared/helpers/downloadCpeFile";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
 import { dateForInput } from "@/shared/helpers/formatDate";
 import {
@@ -317,6 +321,71 @@ const mapNotaDetalleToPosItem = (detalle: NotaDetalleApi): PosCartItem => {
     detalleId:
       Number.isFinite(detalleId) && detalleId > 0 ? detalleId : undefined,
   };
+};
+
+const loadSavedSaleDetails = async (id: number): Promise<NotaDetalleApi[]> => {
+  const all: NotaDetalleApi[] = [];
+  for (let page = 1; ; page++) {
+    const result = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}/detalles?page=${page}&pageSize=100`), method: "GET" });
+    if (!Array.isArray(result)) throw new Error("No se pudieron cargar los productos de la venta.");
+    all.push(...result as NotaDetalleApi[]);
+    if (result.length < 100) return all;
+  }
+};
+
+const mapSavedSaleItems = (header: Record<string, unknown>, detail: NotaDetalleApi[]): PosCartItem[] => {
+  const mapped = detail.map((line) => {
+    const item = mapNotaDetalleToPosItem(line);
+    const savedPrice = Number(line.detallePrecio ?? line.precioUnitario ?? line.precio ?? line.detalleCosto ?? 0);
+    return { ...item, precio: Number.isFinite(savedPrice) ? savedPrice : 0 };
+  });
+  const detailTotal = mapped.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
+  const documentTotal = Number(header.notaTotal ?? 0);
+  const storedSubtotal = Number(header.notaSubtotal ?? 0);
+  const historicalFactor = storedSubtotal > 0 && documentTotal >= storedSubtotal ? documentTotal / storedSubtotal : 1;
+  const isProforma = normalizeText(header.notaDocu).toUpperCase().includes("PROFORMA");
+  if (!isProforma && documentTotal > 0 && Math.abs(roundCurrency(detailTotal * historicalFactor) - documentTotal) <= 0.05 && Math.abs(roundCurrency(detailTotal) - documentTotal) > 0.05)
+    mapped.forEach((item) => { item.precio = roundCurrency(item.precio * historicalFactor); });
+  return mapped;
+};
+
+const buildSavedSaleTicket = (header: Record<string, unknown>, saleItems: PosCartItem[], saleId: number, user: AuthUser | null, tasaIgv: number | null): TicketDocumentProps | null => {
+  if (!user || !saleItems.length || toPositiveInt(header.companiaId) !== toPositiveInt(user.companyId)) return null;
+  const date = normalizeText(header.notaFecha);
+  const emissionDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00` : date;
+  if (!emissionDate || Number.isNaN(new Date(emissionDate).getTime())) return null;
+  const document = normalizeText(header.notaDocu).toUpperCase();
+  const docType = document.includes("FACTURA") ? "factura" : document.includes("BOLETA") ? "boleta" : document.includes("PROFORMA") ? "proforma" : null;
+  if (!docType) return null;
+  const total = Number(header.notaTotal ?? header.notaPagar ?? 0) || 0;
+  const subtotal = Number(header.notaSubtotal ?? 0) || 0;
+  const icbper = Number(header.icbper ?? 0) || 0;
+  const igv = roundCurrency(Math.max(0, total - subtotal - icbper));
+  const rate = subtotal > 0 && tasaIgv != null && Math.abs(roundCurrency(subtotal * tasaIgv / 100) - igv) <= 0.02 ? tasaIgv : undefined;
+  return {
+    consultationCopy: docType === "factura" && normalizeText(header.estadoSunat).toUpperCase() !== "ENVIADO",
+    emissionDate, status: normalizeText(header.notaEstado), clientName: normalizeText(header.clienteNombre),
+    clientId: normalizeText(docType === "factura" ? header.clienteRuc : header.clienteDni), clientAddress: normalizeText(header.notaDireccion),
+    docType, paymentMethod: normalizeText(header.notaFormaPago), paymentCondition: normalizeText(header.notaCondicion), seller: normalizeText(header.notaUsuario),
+    items: saleItems, totals: { subTotal: total, total, itemCount: saleItems.reduce((sum, item) => sum + item.cantidad, 0) },
+    summary: { operacionGravada: subtotal, descuento: Number(header.notaDescuento ?? 0) || 0, subtotal, igv, igvRate: rate, icbper, total },
+    documentNumber: [header.notaSerie, header.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"), noteId: saleId,
+    companyName: user.companyName || user.companyCommercialName, companyRuc: user.companyRuc, companyAddress: user.companySunatAddress,
+    companyDistrict: user.companyUbigeoName, companyPhone: user.companyPhone,
+  };
+};
+
+const printSavedSale = async (saleId: number, user: AuthUser | null, tasaIgv: number | null) => {
+  const [header, detail] = await Promise.all([
+    apiRequest<unknown>({ url: buildApiUrl(`/Nota/${saleId}`), method: "GET" }),
+    loadSavedSaleDetails(saleId),
+  ]);
+  if (!isRecord(header) || "isAxiosError" in header) throw new Error("No se pudieron cargar los datos guardados del comprobante.");
+  const ticket = buildSavedSaleTicket(header, mapSavedSaleItems(header, detail), saleId, user, tasaIgv);
+  if (!ticket || !normalizeText(header.notaSerie) || !normalizeText(header.notaNumero)) throw new Error("No se pudo preparar el comprobante con su serie y correlativo guardados.");
+  if (ticket.consultationCopy) throw new Error("La factura aún no figura como enviada a SUNAT; revisa su estado.");
+  const { generateSaleNotePdf } = await import("@/app/pos/pages/generateSaleNotePdf");
+  await printWithAgent(await generateSaleNotePdf(ticket), "comprobante");
 };
 
 const mapMesaReadyToCharge = (
@@ -656,6 +725,7 @@ function PosPriceInput({ item, disabled, onPriceChange }: {
 const POSPage = () => {
   const { notaId: viewNoteId } = useParams<{ notaId?: string }>();
   const navigate = useNavigate();
+  const tasaIgv = useCompanyIgv();
   const isReadOnly = Boolean(viewNoteId);
   const [viewItems, setViewItems] = useState<PosCartItem[]>([]);
   const [viewTotal, setViewTotal] = useState(0);
@@ -779,8 +849,8 @@ const POSPage = () => {
     autosave: true,
     hydrateFromStorage: true,
   });
-  const requiresBankSelection = !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
-  const requiresOperationNumber = requiresBankSelection;
+  const requiresBankSelection = Boolean(paymentMethod) && !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
+  const requiresOperationNumber = ["DEPOSITO", "YAPE/DEPOSITO"].includes(paymentMethod);
   const isMixedCashPayment = paymentMethod.includes("/") && paymentMethod.includes("EFECTIVO");
   const automaticBank = ["YAPE", "YAPE/EFECTIVO", "TARJETA"].includes(paymentMethod) ? "BCP" : null;
   const isTableOrderCartLocked =
@@ -815,6 +885,7 @@ const POSPage = () => {
         unitPrice: Number(item.precio ?? 0),
         unitMeasure: item.unidadMedida ?? "UND",
       })),
+      porcentajeIgv: tasaIgv ?? 18,
       pricesIncludeIgv: true,
       targetTotalWithIgv: totalAmount,
     });
@@ -827,7 +898,7 @@ const POSPage = () => {
       cardAdditional:
         paymentMethod === "TARJETA" ? roundCurrency(documentTotal * 0.05) : 0,
     };
-  }, [isProforma, items, paymentMethod, totals.total]);
+  }, [isProforma, items, paymentMethod, totals.total, tasaIgv]);
   const totalAPagar = isReadOnly
     ? viewTotal
     : roundCurrency(fiscalSummary.documentTotal + fiscalSummary.cardAdditional);
@@ -894,6 +965,31 @@ const POSPage = () => {
   }, [clients.length, fetchClients]);
 
   useEffect(() => {
+    if (isReadOnly || docTypeCode === "01" || clienteId || paymentFormMethods.getFieldState("clienteId").isDirty || normalizeText(getPaymentFormValues("customerName"))) return;
+    const general = clients.find((client) => normalizeText(client.nombreRazon).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === "PUBLICO GENERAL" && /^0{8}$/.test(normalizeText(client.dni)));
+    if (!general) return;
+    setPaymentFormValue("clienteId", general.id, { shouldDirty: false });
+    setPaymentFormValue("customerName", general.nombreRazon, { shouldDirty: false });
+    setPaymentFormValue("customerId", general.dni, { shouldDirty: false });
+    setPaymentFormValue("deliveryAddress", general.direccionDespacho ?? "", { shouldDirty: false });
+  }, [clients, clienteId, docTypeCode, isReadOnly, paymentFormMethods, getPaymentFormValues, setPaymentFormValue]);
+
+  useEffect(() => {
+    if (isReadOnly || docTypeCode !== "01") return;
+    const selected = clients.find((client) => client.id === Number(clienteId));
+    if (!selected || /^\d{11}$/.test(normalizeText(selected.ruc))) return;
+    setPaymentFormValue("clienteId", null, { shouldDirty: true });
+    setPaymentFormValue("customerName", "", { shouldDirty: true });
+    setPaymentFormValue("customerId", "", { shouldDirty: true });
+    setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
+  }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
+
+  useEffect(() => {
+    if (!isReadOnly && !requiresOperationNumber && normalizeText(getPaymentFormValues("nroOperacion")))
+      setPaymentFormValue("nroOperacion", "", { shouldDirty: false });
+  }, [requiresOperationNumber, isReadOnly, getPaymentFormValues, setPaymentFormValue]);
+
+  useEffect(() => {
     if (!isReadOnly) return;
     const client = clients.find((item) => item.id === Number(clienteId));
     if (!client) return;
@@ -921,7 +1017,7 @@ const POSPage = () => {
       try {
         const [header, detail] = await Promise.all([
           apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}`), method: "GET" }),
-          apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}/detalles`), method: "GET" }),
+          loadSavedSaleDetails(id),
         ]);
         if (!active) return;
         if (!isRecord(header) || "isAxiosError" in header || !Array.isArray(detail)) {
@@ -929,19 +1025,7 @@ const POSPage = () => {
         }
         const doc = normalizeText(header.notaDocu).toUpperCase();
         const type = doc.includes("FACTURA") ? "01" : doc.includes("PROFORMA") ? "101" : "03";
-        const mapped = (detail as NotaDetalleApi[]).map((line) => {
-          const item = mapNotaDetalleToPosItem(line);
-          const savedPrice = Number(line.detallePrecio ?? line.precioUnitario ?? line.precio ?? line.detalleCosto ?? 0);
-          return { ...item, precio: Number.isFinite(savedPrice) ? savedPrice : 0 };
-        });
-        const detailTotal = mapped.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
-        const documentTotal = Number(header.notaTotal ?? 0);
-        const pricesExcludeIgv = type !== "101" && documentTotal > 0 &&
-          Math.abs(roundCurrency(detailTotal * 1.18) - documentTotal) <= 0.05 &&
-          Math.abs(roundCurrency(detailTotal) - documentTotal) > 0.05;
-        if (pricesExcludeIgv) {
-          mapped.forEach((item) => { item.precio = roundCurrency(item.precio * 1.18); });
-        }
+        const mapped = mapSavedSaleItems(header, detail);
         setViewItems(mapped);
         setViewReceipt(header);
         setViewTotal(Number(header.notaPagar ?? header.notaTotal ?? 0) || 0);
@@ -1375,7 +1459,7 @@ const POSPage = () => {
     const customerId = normalizeText(paymentDraft.customerId);
     const customerDigitsOnly = customerId.replace(/\D/g, "");
 
-    if (paymentDraft.paymentMethod === "(SELECCIONE)") {
+    if (!["EFECTIVO", "DEPOSITO", "TARJETA", "YAPE", "TRANSFERENCIA", "YAPE/DEPOSITO", "EFECTIVO/DEPOSITO", "TARJETA/EFECTIVO", "YAPE/EFECTIVO", "TARJETA/DEPOSITO"].includes(normalizeText(paymentDraft.paymentMethod).toUpperCase())) {
       toast.error("Selecciona una forma de pago.");
       return false;
     }
@@ -1448,6 +1532,7 @@ const POSPage = () => {
   };
 
   const confirmSale = async () => {
+    if (docTypeCode !== "101" && tasaIgv === null) { toast.error("No se pudo cargar la tasa IGV de la compañía."); return; }
     if (savingSaleRef.current || loadingMesaOrder || saleOutcomeUnknown) return;
     if (selectedMesaOrderId && mesaNeedsRefresh) {
       toast.error("La mesa cambió. Actualiza el pedido antes de cobrar.");
@@ -1475,11 +1560,6 @@ const POSPage = () => {
       paymentPanelRef.current?.scrollIntoView({ block: "nearest" });
       return;
     }
-    if (!["EFECTIVO", "TARJETA", "TRANSFERENCIA", "YAPE"].includes(paymentDraft.paymentMethod)) {
-      toast.error("Esta forma de pago requiere actualizar el registro de caja antes de confirmar la venta.");
-      return;
-    }
-
     const usuarioId = toPositiveInt(user?.id, 0);
     if (!usuarioId) {
       toast.error("No se encontró el usuario de caja. Inicia sesión nuevamente.");
@@ -1509,7 +1589,8 @@ const POSPage = () => {
             unitPrice: Number(item.precio),
             unitMeasure: item.unidadMedida ?? "UND",
           })),
-          pricesIncludeIgv: true,
+          porcentajeIgv: tasaIgv ?? 18,
+      pricesIncludeIgv: true,
           targetTotalWithIgv: roundCurrency(totals.total),
         });
     const detalles = items.map((item, index) => {
@@ -1578,7 +1659,7 @@ const POSPage = () => {
       notaGanancia: 0,
       icbper: 0,
       entidadBancaria: paymentDraft.bankEntity || "-",
-      nroOperacion: cash ? "" : paymentDraft.nroOperacion,
+      nroOperacion: requiresOperationNumber ? paymentDraft.nroOperacion : "",
       efectivo: Number(paymentCash) || 0,
       deposito: Number(paymentDeposit) || 0,
     };
@@ -1589,7 +1670,7 @@ const POSPage = () => {
       const response = await apiRequest<unknown>({
         url: buildApiUrl(orderId ? "/Nota/guardar" : "/Nota/crearOrden"),
         method: "POST",
-        data: { usuarioId, idOrden: orderId, nota, detalles },
+        data: { usuarioId, idOrden: orderId, nota, detalles, porcentajeIgv: tasaIgv },
       });
       if (response && typeof response === "object" && "isAxiosError" in response) {
         const error = response as { response?: { status?: number; data?: { mensaje?: string; detalle?: string; message?: string } | string } };
@@ -1635,14 +1716,34 @@ const POSPage = () => {
       setPaymentFormValue("issueDate", getLocalDateISO());
       setShowCatalog(true);
       void fetchMesasReadyToCharge(true);
-      const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(String(record?.aceptado ?? "").trim().toLowerCase()) || ["0", "0000"].includes(String(record?.cod_sunat ?? "").trim());
+      const emission = record?.emision && typeof record.emision === "object" ? record.emision as Record<string, unknown> : null;
+      const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(String(emission?.aceptado ?? "").trim().toLowerCase());
+      const registration = emission?.registro_bd && typeof emission.registro_bd === "object" ? emission.registro_bd as Record<string, unknown> : null;
+      const files = emission?.archivos && typeof emission.archivos === "object" ? emission.archivos as Record<string, unknown> : null;
       if (paymentDraft.docTypeCode === "03") {
         toast.success("Venta registrada. La boleta quedó pendiente para el resumen.");
       } else if (paymentDraft.docTypeCode === "01" && !accepted) {
-        toast.success("Venta registrada. Envía la factura a SUNAT desde su detalle.");
+        const message = typeof emission?.mensaje === "string" ? emission.mensaje : "No se confirmó el envío automático. Revisa su estado antes de reintentar.";
+        toast.warning(`Venta registrada. ${message}`);
         navigate(`/sales/order_notes/${saleId}/view`);
+      } else if (paymentDraft.docTypeCode === "01") {
+        if (registration?.ok !== true) {
+          toast.warning("SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.");
+          navigate(`/sales/order_notes/${saleId}/view`);
+        } else {
+          toast.success("Venta registrada y factura aceptada por SUNAT.");
+          if (files?.ok === false) toast.warning("Factura aceptada, pero sus archivos están pendientes de guardar.");
+        }
       } else {
         toast.success("Venta registrada correctamente.");
+      }
+      if (paymentDraft.docTypeCode !== "01" || (accepted && registration?.ok === true)) {
+        void printSavedSale(saleId, user, tasaIgv)
+          .then(() => toast.success("Comprobante enviado a la impresora por el agente."))
+          .catch((error: unknown) => {
+            const message = error instanceof Error ? error.message : "No se pudo enviar el comprobante a imprimir.";
+            toast.warning(`Venta ${saleId} guardada. ${message} Revisa la impresora antes de reintentar desde Nota pedidos.`);
+          });
       }
     } catch (error) {
       console.error("Error al confirmar venta", error);
@@ -1674,6 +1775,8 @@ const POSPage = () => {
         if (isRecord(response.registro_bd) && response.registro_bd.ok === false)
           toast.warning("SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.");
         else toast.success("Factura aceptada por SUNAT.");
+        if (isRecord(response.archivos) && response.archivos.ok === false)
+          toast.warning(normalizeText(response.archivos.mensaje, "No se pudieron guardar todos los archivos; no vuelvas a enviar la factura."));
       } else {
         if (!normalizeText(response.cod_sunat)) setInvoiceOutcomeUnknown(true);
         toast.warning(normalizeText(response.msj_sunat || response.mensaje, "No se confirmó la aceptación. Revisa el estado antes de reintentar."));
@@ -1737,44 +1840,18 @@ const POSPage = () => {
   };
 
   const ticketForViewedSale = useMemo<TicketDocumentProps | null>(() => {
-    if (!isReadOnly || !viewReceipt || !viewItems.length || !user) return null;
-    const companyId = toPositiveInt(viewReceipt.companiaId, 0);
-    if (!companyId || companyId !== toPositiveInt(user.companyId, 0)) return null;
-    const date = normalizeText(viewReceipt.notaFecha);
-    const emissionDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00` : date;
-    if (!emissionDate || Number.isNaN(new Date(emissionDate).getTime())) return null;
-    const document = normalizeText(viewReceipt.notaDocu).toUpperCase();
-    const docType = document.includes("FACTURA") ? "factura" : document.includes("BOLETA") ? "boleta" : document.includes("PROFORMA") ? "proforma" : null;
-    if (!docType) return null;
-    return {
-      consultationCopy: true,
-      emissionDate,
-      status: normalizeText(viewReceipt.notaEstado),
-      clientName: normalizeText(viewReceipt.clienteNombre),
-      clientId: normalizeText(docType === "factura" ? viewReceipt.clienteRuc : viewReceipt.clienteDni),
-      clientAddress: normalizeText(viewReceipt.notaDireccion),
-      docType,
-      paymentMethod: normalizeText(viewReceipt.notaFormaPago),
-      items: viewItems,
-      totals: { subTotal: viewTotal, total: viewTotal, itemCount: viewItems.reduce((sum, item) => sum + item.cantidad, 0) },
-      summary: { total: viewTotal },
-      documentNumber: [viewReceipt.notaSerie, viewReceipt.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"),
-      noteId: viewNoteId,
-      companyName: user.companyCommercialName || user.companyName,
-      companyRuc: user.companyRuc,
-      companyAddress: user.companySunatAddress,
-      companyDistrict: user.companyUbigeoName,
-    };
-  }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, viewTotal]);
+    if (!isReadOnly || !viewReceipt || !viewNoteId) return null;
+    return buildSavedSaleTicket(viewReceipt, viewItems, toPositiveInt(viewNoteId), user, tasaIgv);
+  }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, tasaIgv]);
 
   const handleViewedPdfAction = async (action: "print" | "download") => {
     if (!ticketForViewedSale || generatingViewedPdf) return;
     setGeneratingViewedPdf(true);
     try {
-      const { generateSaleNotePdf } = await import("@/app/pos/pages/SaleNotePdfPanel");
+      const { generateSaleNotePdf } = await import("@/app/pos/pages/generateSaleNotePdf");
       const blob = await generateSaleNotePdf(ticketForViewedSale);
-      const url = URL.createObjectURL(blob);
       if (action === "download") {
+        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
         link.download = `${String(ticketForViewedSale.documentNumber || `nota-${viewNoteId}`).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
@@ -1783,23 +1860,11 @@ const POSPage = () => {
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       } else {
-        const frame = document.createElement("iframe");
-        frame.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
-        frame.title = "Imprimir copia de la venta";
-        frame.onload = () => {
-          try {
-            frame.contentWindow?.focus();
-            frame.contentWindow?.print();
-          } catch {
-            toast.error("No se pudo abrir la impresión. Usa la pestaña PDF.");
-          }
-        };
-        frame.src = url;
-        document.body.appendChild(frame);
-        window.setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60000);
+        await printWithAgent(blob, "comprobante");
+        toast.success("Comprobante enviado a la impresora por el agente.");
       }
-    } catch {
-      toast.error("No se pudo generar el PDF de la venta.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo procesar el PDF de la venta.");
     } finally {
       setGeneratingViewedPdf(false);
     }
@@ -1852,8 +1917,10 @@ const POSPage = () => {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && ["XML", "CDR"].map((tipo) => <button key={tipo} type="button" onClick={() => void downloadCpeFile(`/Nota/${viewNoteId}/archivos/${tipo}`, `${tipo}-${viewNoteId}.xml`).catch(() => toast.error(`El ${tipo} todavía no está disponible.`))} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">{tipo}</button>)}
+          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && <button type="button" className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800" onClick={() => void (async () => { const result = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${viewNoteId}/archivos/reintentar`), method: "POST" }); if (isRecord(result) && result.ok === true) toast.success(Number(result.archivos) ? "Archivos enviados a Cloudinary." : "No hay archivos pendientes de subir."); else toast.error("No se pudieron subir los archivos pendientes."); })()}>Reintentar archivos</button>}
           {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && (
-            <button type="button" onClick={() => void handleSendInvoice()} disabled={sendingInvoice || invoiceOutcomeUnknown || normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "ENVIADO"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{sendingInvoice ? "Enviando…" : "Enviar factura a SUNAT"}</button>
+            <button type="button" onClick={() => void handleSendInvoice()} disabled={sendingInvoice || invoiceOutcomeUnknown || ["ENVIADO", "POR VERIFICAR"].includes(normalizeText(viewReceipt?.estadoSunat).toUpperCase())} title={normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "POR VERIFICAR" ? "El resultado anterior no está confirmado; verifica antes de reenviar" : undefined} className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{sendingInvoice ? "Enviando…" : normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "POR VERIFICAR" ? "Envío por verificar" : "Enviar factura a SUNAT"}</button>
           )}
           <button type="button" disabled title="La anulación de esta vista aún no está disponible" className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" />Anular</button>
           <button type="button" onClick={() => navigate("/sales/pos")} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Plus className="h-4 w-4" />Nuevo</button>

@@ -61,6 +61,10 @@ export interface OrderNoteApiItem {
   Estado?: string | null;
   notaEstado?: string | null;
   NotaEstado?: string | null;
+  efectivo?: string | number | null;
+  Efectivo?: string | number | null;
+  notaEfectivo?: string | number | null;
+  NotaEfectivo?: string | number | null;
 }
 
 export interface OrderNote {
@@ -79,4 +83,5 @@ export interface OrderNote {
   saldo: string;
   usuario: string;
   estado: string;
+  efectivo?: string;
 }

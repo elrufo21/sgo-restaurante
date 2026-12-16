@@ -1,18 +1,16 @@
+import { printWithAgent } from "@/shared/helpers/printWithAgent";
+import { toast } from "@/shared/ui/toast";
 import TicketDocument from "@/components/Ticket";
 import { pdf, PDFViewer } from "@react-pdf/renderer";
 
 const Dashboard = () => {
   const handlePrint = async () => {
     const blob = await pdf(<TicketDocument />).toBlob();
-    const url = URL.createObjectURL(blob);
-
-    const win = window.open(url);
-
-    if (win) {
-      win.onload = () => {
-        win.focus();
-        win.print();
-      };
+    try {
+      await printWithAgent(blob, "comprobante");
+      toast.success("Documento enviado a la impresora por el agente.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo imprimir.");
     }
   };
   return (

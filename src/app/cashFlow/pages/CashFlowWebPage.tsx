@@ -1,3 +1,4 @@
+import { printWithAgent } from "@/shared/helpers/printWithAgent";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, Download, Lock, Mail, Plus, Printer, RefreshCw, Save, Trash2, Unlock } from "lucide-react";
@@ -189,15 +190,15 @@ function CashForm() {
     if(!report || reportBusy)return;
     setReportBusy(true);
     try{
-      const blob=await createReport();const url=URL.createObjectURL(blob);
+      const blob=await createReport();
       if(print){
-        const frame=document.createElement("iframe");frame.style.cssText="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
-        frame.onload=()=>{try{frame.contentWindow?.focus();frame.contentWindow?.print();}catch{toast.error("No se pudo abrir la impresión. Descarga el PDF e imprímelo desde tu visor.");}};
-        frame.src=`${url}#toolbar=0`;document.body.appendChild(frame);window.setTimeout(()=>{frame.remove();URL.revokeObjectURL(url);},60000);
+        await printWithAgent(blob,"reporte");
+        toast.success("Reporte enviado a la impresora por el agente.");
       }else{
+        const url=URL.createObjectURL(blob);
         const link=document.createElement("a");link.href=url;link.download=`cierre-caja-${caja?.id}.pdf`;document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
       }
-    }catch{toast.error("No se pudo generar el informe de caja.");}finally{setReportBusy(false);}
+    }catch(error){toast.error(error instanceof Error ? error.message : "No se pudo procesar el informe de caja.");}finally{setReportBusy(false);}
   };
   const sendReport=async()=>{
     if(!report || reportBusy)return;

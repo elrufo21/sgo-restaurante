@@ -1,4 +1,6 @@
-const DEFAULT_API_BASE_URL = "http://localhost:5000/api/v1";
+const DEFAULT_API_BASE_URL = import.meta.env.PROD
+  ? "https://api-restaurante-sgo.somee.com/api/v1"
+  : "http://localhost:5000/api/v1";
 
 const rawApiBaseUrl =
   String(import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).trim() ||
@@ -7,7 +9,7 @@ const rawApiBaseUrl =
 export const API_BASE_URL = rawApiBaseUrl.replace(/\/+$/, "");
 if (import.meta.env.PROD && !String(import.meta.env.VITE_API_BASE_URL ?? "").trim()) {
   console.warn(
-    "VITE_API_BASE_URL no esta configurada en produccion. Se usara el valor por defecto local."
+    "VITE_API_BASE_URL no está configurada en producción. Se usará la URL de Somee."
   );
 }
 
