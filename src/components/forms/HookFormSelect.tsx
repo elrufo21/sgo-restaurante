@@ -93,7 +93,9 @@ export function HookFormSelect<T extends FieldValues>({
                 const target = event.currentTarget as
                   | HTMLInputElement
                   | HTMLTextAreaElement;
-                target.form?.requestSubmit();
+                if (target.form?.dataset.preventSubmitOnEnter !== "true") {
+                  target.form?.requestSubmit();
+                }
               }
             }
           };

@@ -165,7 +165,7 @@ export function HookFormInput<T extends FieldValues>({
             if (event.key === "Enter") {
               event.preventDefault();
               const moved = focusNextInput(source);
-              if (!moved) {
+              if (!moved && event.currentTarget.form?.dataset.preventSubmitOnEnter !== "true") {
                 event.currentTarget.form?.requestSubmit();
               }
             }

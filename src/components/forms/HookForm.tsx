@@ -33,7 +33,7 @@ export function HookForm<T extends FieldValues>({
     const isButtonLike = tag === "button" || type === "submit" || type === "button";
     const isTextArea = tag === "textarea";
 
-    if (isTextArea || isButtonLike) return;
+    if (isTextArea || isButtonLike || target?.matches('[data-auto-next="true"]')) return;
 
     event.preventDefault();
   };
@@ -45,6 +45,7 @@ export function HookForm<T extends FieldValues>({
         id={formId}
         onSubmit={methods.handleSubmit(onSubmit)}
         onKeyDownCapture={handleKeyDownCapture}
+        data-prevent-submit-on-enter={preventSubmitOnEnter ? "true" : undefined}
         autoComplete="off"
         data-lpignore="true"
         data-1p-ignore="true"

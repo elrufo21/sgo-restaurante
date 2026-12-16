@@ -269,7 +269,7 @@ export function HookFormAutocomplete<
 
     event.preventDefault();
     const moved = focusNextInput(source);
-    if (!moved) {
+    if (!moved && event.currentTarget.form?.dataset.preventSubmitOnEnter !== "true") {
       event.currentTarget.form?.requestSubmit();
     }
   };
