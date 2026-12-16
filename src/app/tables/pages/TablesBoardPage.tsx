@@ -3682,16 +3682,9 @@ export default function TablesBoardPage() {
                   <button
                     key={table.id}
                     type="button"
-                    onClick={() => setActiveTableId(table.id)}
-                    onDoubleClick={() => void handleTableClick(table)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void handleTableClick(table);
-                      }
-                    }}
+                    onClick={() => void handleTableClick(table)}
                     disabled={openingTableId !== null}
-                    title="Un clic para seleccionar; doble clic o Enter para abrir"
+                    title="Abrir mesa"
                     className={`relative min-h-[132px] rounded-2xl p-3 text-left transition ${getCardClassName(
                       {
                         table,

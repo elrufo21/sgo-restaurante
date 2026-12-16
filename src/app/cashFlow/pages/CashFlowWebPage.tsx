@@ -81,7 +81,7 @@ function CashForm() {
   const user=useAuthStore(s=>s.user); const openDialog=useDialogStore(s=>s.openDialog);
   const isNew=!cajaId;
   const [detail,setDetail]=useState<Detail | null>(null); const [loading,setLoading]=useState(false);
-  const [initial,setInitial]=useState("0"); const [counts,setCounts]=useState<string[]>(denominations.map(()=>""));
+  const [initial,setInitial]=useState(""); const [counts,setCounts]=useState<string[]>(denominations.map(()=>""));
   const [observation,setObservation]=useState(""); const [tipo,setTipo]=useState<"INGRESO"|"SALIDA">("SALIDA");
   const [concept,setConcept]=useState(""); const [amount,setAmount]=useState(""); const [tab,setTab]=useState<"INGRESO"|"SALIDA">("INGRESO");
   const [failure,setFailure]=useState(""); const [uncertain,setUncertain]=useState(false);
@@ -99,7 +99,7 @@ function CashForm() {
     catch(e) { setFailure(e instanceof Error ? e.message : "No se pudo cargar la caja."); }
     finally { setLoading(false); }
   },[cajaId]);
-  useEffect(()=>{ setIsEditing(isNew); setFormTab("caja"); void load(); },[isNew,load]);
+  useEffect(()=>{ setIsEditing(isNew); setFormTab("caja"); if(isNew) setInitial(""); void load(); },[isNew,load]);
   const caja=detail?.caja;
   const isClosed=Boolean(caja?.estado.toUpperCase().startsWith("CERR"));
   const isOwner=Boolean(caja && Number(caja.usuarioId)===Number(detail?.usuarioActualId));

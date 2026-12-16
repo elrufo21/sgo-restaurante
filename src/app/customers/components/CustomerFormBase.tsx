@@ -227,7 +227,9 @@ export default function CustomerFormBase({
   }, [variant, formMethods, setDialogData, defaults]);
 
   const handleSave = async (values: CustomerFormValues) => {
-    const nombreRazonUpper = cleanCustomerName(values.nombreRazon ?? "").trim().toUpperCase();
+    const nombreRazonUpper = cleanCustomerName(values.nombreRazon ?? "")
+      .trim()
+      .toUpperCase();
     const payload: Omit<Client, "id"> = {
       nombreRazon: nombreRazonUpper,
       ruc: values.ruc,
@@ -419,11 +421,19 @@ export default function CustomerFormBase({
                       name="nombreRazon"
                       label="Nombre o Razon Social"
                       placeholder="Ingrese nombre o razon social"
-                      rules={{ required: "El nombre es obligatorio", validate: (value) => Boolean(cleanCustomerName(String(value)).trim()) || "El nombre es obligatorio" }}
+                      rules={{
+                        required: "El nombre es obligatorio",
+                        validate: (value) =>
+                          Boolean(cleanCustomerName(String(value)).trim()) ||
+                          "El nombre es obligatorio",
+                      }}
                       onBlur={(event) => {
                         const cleaned = cleanCustomerName(event.target.value);
                         if (cleaned !== event.target.value) {
-                          setValue("nombreRazon", cleaned, { shouldDirty: true, shouldValidate: true });
+                          setValue("nombreRazon", cleaned, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          });
                         }
                       }}
                     />
@@ -500,20 +510,18 @@ export default function CustomerFormBase({
                       },
                     }}
                   />
-
-                  <div className="md:col-span-2">
-                    <HookFormInput<CustomerFormValues>
-                      name="direccionFiscal"
-                      label="Dirección fiscal"
-                      placeholder="Ingrese dirección fiscal"
-                    />
-                  </div>
-
                   <div className="md:col-span-2">
                     <HookFormInput<CustomerFormValues>
                       name="direccionDespacho"
                       label="Dirección de despacho"
                       placeholder="Ingrese dirección de despacho"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <HookFormInput<CustomerFormValues>
+                      name="direccionFiscal"
+                      label="Dirección fiscal"
+                      placeholder="Ingrese dirección fiscal"
                     />
                   </div>
 
@@ -544,7 +552,6 @@ export default function CustomerFormBase({
                     ]}
                     disabled={mode === "create"}
                   />
-
                 </div>
 
                 <div className={documentPanelClassName}>
@@ -589,7 +596,11 @@ export default function CustomerFormBase({
                         }}
                         name="numeroDocumentoConsulta"
                         onKeyDown={(event) => {
-                          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                          if (
+                            event.key !== "Enter" ||
+                            event.nativeEvent.isComposing
+                          )
+                            return;
                           event.preventDefault();
                           void handleConsultarDocumento();
                         }}

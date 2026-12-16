@@ -223,6 +223,12 @@ const normalizeText = (value: unknown, fallback = "") => {
   return text || fallback;
 };
 
+const isGeneralClient = (client: Client) =>
+  normalizeText(client.nombreRazon)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase() === "PUBLICO GENERAL";
+
 const formatMoney = (value: unknown) => {
   const numeric = Number(value ?? 0);
   if (!Number.isFinite(numeric)) return "0.00";
@@ -1003,6 +1009,9 @@ const POSPage = () => {
   ]);
   const { clients, fetchClients, addClient, updateClient, deleteClient } =
     useClientsStore();
+  const selectedClient = clients.find(
+    (client) => client.id === Number(clienteId),
+  );
   const closeDialog = useDialogStore((state) => state.closeDialog);
   const openDialog = useDialogStore((state) => state.openDialog);
   const user = useAuthStore((state) => state.user);
@@ -1088,9 +1097,16 @@ const POSPage = () => {
           ? (selectedClient?.dni ?? "")
           : (selectedClient?.ruc ?? ""),
       );
-      setPaymentFormValue("customerPhone", selectedClient?.telefonoMovil ?? "");
     }
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
+
+  useEffect(() => {
+    if (isReadOnly) return;
+    const selectedClient = clients.find(
+      (client) => client.id === Number(clienteId),
+    );
+    setPaymentFormValue("customerPhone", selectedClient?.telefonoMovil ?? "");
+  }, [clients, clienteId, isReadOnly, setPaymentFormValue]);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -1185,10 +1201,7 @@ const POSPage = () => {
       return;
     const general = clients.find(
       (client) =>
-        normalizeText(client.nombreRazon)
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toUpperCase() === "PUBLICO GENERAL" &&
+        isGeneralClient(client) &&
         /^0{8}$/.test(normalizeText(client.dni)),
     );
     if (!general) return;
@@ -2026,9 +2039,7 @@ const POSPage = () => {
       notaFormaPago: paymentDraft.paymentMethod,
       notaCondicion: "ALCONTADO",
       notaDireccion: normalizeText(getPaymentFormValues("deliveryAddress")),
-      notaTelefono:
-        clients.find((client) => client.id === Number(paymentDraft.clienteId))
-          ?.telefonoMovil ?? "",
+      notaTelefono: normalizeText(getPaymentFormValues("customerPhone")),
       notaDias: 1,
       notaFechaPago: now.toISOString(),
       notaSubtotal: monetary.subtotalWithoutIgv,
@@ -2057,6 +2068,29 @@ const POSPage = () => {
     savingSaleRef.current = true;
     setSavingSale(true);
     try {
+      const selectedClient = clients.find(
+        (client) => client.id === nota.clienteId,
+      );
+      if (!selectedClient && nota.notaTelefono) {
+        toast.error("No se encontró el cliente para guardar su teléfono.");
+        return;
+      }
+      if (
+        selectedClient &&
+        !isGeneralClient(selectedClient) &&
+        nota.notaTelefono !== (selectedClient.telefonoMovil ?? "")
+      ) {
+        const result = await updateClient(selectedClient.id, {
+          ...selectedClient,
+          telefonoMovil: nota.notaTelefono,
+        });
+        if (!result.ok) {
+          toast.error(
+            result.error || "No se pudo guardar el teléfono del cliente.",
+          );
+          return;
+        }
+      }
       const response = await apiRequest<unknown>({
         url: buildApiUrl(orderId ? "/Nota/guardar" : "/Nota/crearOrden"),
         method: "POST",
@@ -3158,7 +3192,9 @@ const POSPage = () => {
                       name="customerPhone"
                       label="Teléfono"
                       type="tel"
-                      disabled
+                      disabled={
+                        isReadOnly || !selectedClient || isGeneralClient(selectedClient)
+                      }
                     />
                     <HookFormInput
                       name="deliveryAddress"
