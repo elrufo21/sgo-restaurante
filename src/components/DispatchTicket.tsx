@@ -124,7 +124,7 @@ const DispatchTicket = ({
 
   return (
     <Document>
-      <Page size={[226, 700]} style={styles.page}>
+      <Page size={{ width: 226 }} wrap={false} style={styles.page}>
         <View style={styles.wrapper}>
           <Text style={styles.mesaBig}>
             {String(tableLabel ?? "MESA 1").trim() || "MESA 1"}
