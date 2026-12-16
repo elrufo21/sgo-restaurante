@@ -1,5 +1,14 @@
 import { useCompanyIgv } from "@/app/pos/hooks/useCompanyIgv";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useForm } from "react-hook-form";
 import {
@@ -28,7 +37,10 @@ import type { AuthUser } from "@/app/auth/store/auth.store";
 import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
 import type { MesasEvent } from "@/app/tables/realtime/mesasEvents";
 import CustomerDialogContent from "@/app/customers/components/CustomerDialogContent";
-import { indexSaleClients, searchSaleClients } from "@/app/sales/helpers/saleClientSearch";
+import {
+  indexSaleClients,
+  searchSaleClients,
+} from "@/app/sales/helpers/saleClientSearch";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { usePosCartDraftPersistence } from "@/app/pos/hooks/usePosCartDraftPersistence";
 import type { Product } from "@/app/products/types/product";
@@ -195,7 +207,6 @@ const PRODUCTS_CATALOG_ENDPOINT = "/Productos/catalogo-duenasb";
 const POS_RESET_AFTER_PAYMENT_KEY = "sgo:pos:reset-after-payment";
 const POS_TABLE_ORDER_STATES = "REGISTRADO,EN_PREPARACION,TERMINADO";
 
-
 const toPositiveInt = (value: unknown, fallback = 0) => {
   const numeric = Number(value);
   const parsed = Math.trunc(numeric);
@@ -326,65 +337,173 @@ const mapNotaDetalleToPosItem = (detalle: NotaDetalleApi): PosCartItem => {
 const loadSavedSaleDetails = async (id: number): Promise<NotaDetalleApi[]> => {
   const all: NotaDetalleApi[] = [];
   for (let page = 1; ; page++) {
-    const result = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}/detalles?page=${page}&pageSize=100`), method: "GET" });
-    if (!Array.isArray(result)) throw new Error("No se pudieron cargar los productos de la venta.");
-    all.push(...result as NotaDetalleApi[]);
+    const result = await apiRequest<unknown>({
+      url: buildApiUrl(`/Nota/${id}/detalles?page=${page}&pageSize=100`),
+      method: "GET",
+    });
+    if (!Array.isArray(result))
+      throw new Error("No se pudieron cargar los productos de la venta.");
+    all.push(...(result as NotaDetalleApi[]));
     if (result.length < 100) return all;
   }
 };
 
-const mapSavedSaleItems = (header: Record<string, unknown>, detail: NotaDetalleApi[]): PosCartItem[] => {
+const mapSavedSaleItems = (
+  header: Record<string, unknown>,
+  detail: NotaDetalleApi[],
+): PosCartItem[] => {
   const mapped = detail.map((line) => {
     const item = mapNotaDetalleToPosItem(line);
-    const savedPrice = Number(line.detallePrecio ?? line.precioUnitario ?? line.precio ?? line.detalleCosto ?? 0);
+    const savedPrice = Number(
+      line.detallePrecio ??
+        line.precioUnitario ??
+        line.precio ??
+        line.detalleCosto ??
+        0,
+    );
     return { ...item, precio: Number.isFinite(savedPrice) ? savedPrice : 0 };
   });
-  const detailTotal = mapped.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
+  const detailTotal = mapped.reduce(
+    (sum, item) => sum + item.precio * item.cantidad,
+    0,
+  );
   const documentTotal = Number(header.notaTotal ?? 0);
   const storedSubtotal = Number(header.notaSubtotal ?? 0);
-  const historicalFactor = storedSubtotal > 0 && documentTotal >= storedSubtotal ? documentTotal / storedSubtotal : 1;
-  const isProforma = normalizeText(header.notaDocu).toUpperCase().includes("PROFORMA");
-  if (!isProforma && documentTotal > 0 && Math.abs(roundCurrency(detailTotal * historicalFactor) - documentTotal) <= 0.05 && Math.abs(roundCurrency(detailTotal) - documentTotal) > 0.05)
-    mapped.forEach((item) => { item.precio = roundCurrency(item.precio * historicalFactor); });
+  const historicalFactor =
+    storedSubtotal > 0 && documentTotal >= storedSubtotal
+      ? documentTotal / storedSubtotal
+      : 1;
+  const isProforma = normalizeText(header.notaDocu)
+    .toUpperCase()
+    .includes("PROFORMA");
+  if (
+    !isProforma &&
+    documentTotal > 0 &&
+    Math.abs(roundCurrency(detailTotal * historicalFactor) - documentTotal) <=
+      0.05 &&
+    Math.abs(roundCurrency(detailTotal) - documentTotal) > 0.05
+  )
+    mapped.forEach((item) => {
+      item.precio = roundCurrency(item.precio * historicalFactor);
+    });
   return mapped;
 };
 
-const buildSavedSaleTicket = (header: Record<string, unknown>, saleItems: PosCartItem[], saleId: number, user: AuthUser | null, tasaIgv: number | null): TicketDocumentProps | null => {
-  if (!user || !saleItems.length || toPositiveInt(header.companiaId) !== toPositiveInt(user.companyId)) return null;
+const buildSavedSaleTicket = (
+  header: Record<string, unknown>,
+  saleItems: PosCartItem[],
+  saleId: number,
+  user: AuthUser | null,
+  tasaIgv: number | null,
+): TicketDocumentProps | null => {
+  if (
+    !user ||
+    !saleItems.length ||
+    toPositiveInt(header.companiaId) !== toPositiveInt(user.companyId)
+  )
+    return null;
   const date = normalizeText(header.notaFecha);
-  const emissionDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00` : date;
-  if (!emissionDate || Number.isNaN(new Date(emissionDate).getTime())) return null;
+  const emissionDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? `${date}T00:00:00`
+    : date;
+  if (!emissionDate || Number.isNaN(new Date(emissionDate).getTime()))
+    return null;
   const document = normalizeText(header.notaDocu).toUpperCase();
-  const docType = document.includes("FACTURA") ? "factura" : document.includes("BOLETA") ? "boleta" : document.includes("PROFORMA") ? "proforma" : null;
+  const docType = document.includes("FACTURA")
+    ? "factura"
+    : document.includes("BOLETA")
+      ? "boleta"
+      : document.includes("PROFORMA")
+        ? "proforma"
+        : null;
   if (!docType) return null;
   const total = Number(header.notaTotal ?? header.notaPagar ?? 0) || 0;
   const subtotal = Number(header.notaSubtotal ?? 0) || 0;
   const icbper = Number(header.icbper ?? 0) || 0;
   const igv = roundCurrency(Math.max(0, total - subtotal - icbper));
-  const rate = subtotal > 0 && tasaIgv != null && Math.abs(roundCurrency(subtotal * tasaIgv / 100) - igv) <= 0.02 ? tasaIgv : undefined;
+  const rate =
+    subtotal > 0 &&
+    tasaIgv != null &&
+    Math.abs(roundCurrency((subtotal * tasaIgv) / 100) - igv) <= 0.02
+      ? tasaIgv
+      : undefined;
   return {
-    consultationCopy: docType === "factura" && normalizeText(header.estadoSunat).toUpperCase() !== "ENVIADO",
-    emissionDate, status: normalizeText(header.notaEstado), clientName: normalizeText(header.clienteNombre),
-    clientId: normalizeText(docType === "factura" ? header.clienteRuc : header.clienteDni), clientAddress: normalizeText(header.notaDireccion),
-    docType, paymentMethod: normalizeText(header.notaFormaPago), paymentCondition: normalizeText(header.notaCondicion), seller: normalizeText(header.notaUsuario),
-    items: saleItems, totals: { subTotal: total, total, itemCount: saleItems.reduce((sum, item) => sum + item.cantidad, 0) },
-    summary: { operacionGravada: subtotal, descuento: Number(header.notaDescuento ?? 0) || 0, subtotal, igv, igvRate: rate, icbper, total },
-    documentNumber: [header.notaSerie, header.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"), noteId: saleId,
-    companyName: user.companyName || user.companyCommercialName, companyRuc: user.companyRuc, companyAddress: user.companySunatAddress,
-    companyDistrict: user.companyUbigeoName, companyPhone: user.companyPhone,
+    consultationCopy:
+      docType === "factura" &&
+      normalizeText(header.estadoSunat).toUpperCase() !== "ENVIADO",
+    emissionDate,
+    status: normalizeText(header.notaEstado),
+    clientName: normalizeText(header.clienteNombre),
+    clientId: normalizeText(
+      docType === "factura" ? header.clienteRuc : header.clienteDni,
+    ),
+    clientAddress: normalizeText(header.notaDireccion),
+    docType,
+    paymentMethod: normalizeText(header.notaFormaPago),
+    paymentCondition: normalizeText(header.notaCondicion),
+    seller: normalizeText(header.notaUsuario),
+    items: saleItems,
+    totals: {
+      subTotal: total,
+      total,
+      itemCount: saleItems.reduce((sum, item) => sum + item.cantidad, 0),
+    },
+    summary: {
+      operacionGravada: subtotal,
+      descuento: Number(header.notaDescuento ?? 0) || 0,
+      subtotal,
+      igv,
+      igvRate: rate,
+      icbper,
+      total,
+    },
+    documentNumber: [header.notaSerie, header.notaNumero]
+      .map((value) => normalizeText(value))
+      .filter(Boolean)
+      .join("-"),
+    noteId: saleId,
+    companyName: user.companyName || user.companyCommercialName,
+    companyRuc: user.companyRuc,
+    companyAddress: user.companySunatAddress,
+    companyDistrict: user.companyUbigeoName,
+    companyPhone: user.companyPhone,
   };
 };
 
-const printSavedSale = async (saleId: number, user: AuthUser | null, tasaIgv: number | null) => {
+const printSavedSale = async (
+  saleId: number,
+  user: AuthUser | null,
+  tasaIgv: number | null,
+) => {
   const [header, detail] = await Promise.all([
     apiRequest<unknown>({ url: buildApiUrl(`/Nota/${saleId}`), method: "GET" }),
     loadSavedSaleDetails(saleId),
   ]);
-  if (!isRecord(header) || "isAxiosError" in header) throw new Error("No se pudieron cargar los datos guardados del comprobante.");
-  const ticket = buildSavedSaleTicket(header, mapSavedSaleItems(header, detail), saleId, user, tasaIgv);
-  if (!ticket || !normalizeText(header.notaSerie) || !normalizeText(header.notaNumero)) throw new Error("No se pudo preparar el comprobante con su serie y correlativo guardados.");
-  if (ticket.consultationCopy) throw new Error("La factura aún no figura como enviada a SUNAT; revisa su estado.");
-  const { generateSaleNotePdf } = await import("@/app/pos/pages/generateSaleNotePdf");
+  if (!isRecord(header) || "isAxiosError" in header)
+    throw new Error(
+      "No se pudieron cargar los datos guardados del comprobante.",
+    );
+  const ticket = buildSavedSaleTicket(
+    header,
+    mapSavedSaleItems(header, detail),
+    saleId,
+    user,
+    tasaIgv,
+  );
+  if (
+    !ticket ||
+    !normalizeText(header.notaSerie) ||
+    !normalizeText(header.notaNumero)
+  )
+    throw new Error(
+      "No se pudo preparar el comprobante con su serie y correlativo guardados.",
+    );
+  if (ticket.consultationCopy)
+    throw new Error(
+      "La factura aún no figura como enviada a SUNAT; revisa su estado.",
+    );
+  const { generateSaleNotePdf } =
+    await import("@/app/pos/pages/generateSaleNotePdf");
   await printWithAgent(await generateSaleNotePdf(ticket), "comprobante");
 };
 
@@ -398,7 +517,10 @@ const mapMesaReadyToCharge = (
 
   return {
     idMesa,
-    nroMesa: normalizeText(item.nroMesa, normalizeText(item.nroMesas, `MESA ${idMesa}`)),
+    nroMesa: normalizeText(
+      item.nroMesa,
+      normalizeText(item.nroMesas, `MESA ${idMesa}`),
+    ),
     capacidad: toPositiveInt(item.capacidad, 0),
     ubicacion: normalizeText(item.ubicacion, "Sin ubicacion"),
     estadoMesa: normalizeText(item.estadoMesa, "POR SALIR"),
@@ -653,7 +775,13 @@ const parseProductsCatalogPayload = (payload: unknown): PosCatalogProduct[] => {
 const getCartItemKey = (item: Pick<PosCartItem, "productId" | "detalleId">) =>
   Number(item.detalleId ?? 0) || Number(item.productId ?? 0);
 
-function PosQuantityInput({ label, quantity, group, disabled, onQuantityChange }: {
+function PosQuantityInput({
+  label,
+  quantity,
+  group,
+  disabled,
+  onQuantityChange,
+}: {
   label: string;
   quantity: number;
   group: string;
@@ -675,7 +803,8 @@ function PosQuantityInput({ label, quantity, group, disabled, onQuantityChange }
         if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
         setDraft(value);
         const parsed = Number(value.replace(",", "."));
-        if (Number.isSafeInteger(Math.round(parsed * 100))) onQuantityChange(parsed);
+        if (Number.isSafeInteger(Math.round(parsed * 100)))
+          onQuantityChange(parsed);
       }}
       onBlur={() => setDraft(null)}
       className="ml-auto h-8 w-24 rounded-md border border-slate-300 bg-white px-2 text-right text-sm text-slate-800 outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 disabled:bg-slate-50"
@@ -683,7 +812,11 @@ function PosQuantityInput({ label, quantity, group, disabled, onQuantityChange }
   );
 }
 
-function PosPriceInput({ item, disabled, onPriceChange }: {
+function PosPriceInput({
+  item,
+  disabled,
+  onPriceChange,
+}: {
   item: PosCartItem;
   disabled: boolean;
   onPriceChange: (price: number) => void;
@@ -698,13 +831,18 @@ function PosPriceInput({ item, disabled, onPriceChange }: {
       navGroup="pos-cart-price"
       aria-label={`Precio unitario de ${item.nombre}`}
       disabled={disabled}
-      title={disabled && item.precioMinimo === undefined ? "Costo del producto no disponible" : undefined}
+      title={
+        disabled && item.precioMinimo === undefined
+          ? "Costo del producto no disponible"
+          : undefined
+      }
       value={draft ?? formatMoney(item.precio)}
       onChange={(value) => {
         if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
         setDraft(value);
         const price = Number(value.replace(",", "."));
-        if (Number.isFinite(price) && price > 0 && price >= minPrice) onPriceChange(price);
+        if (Number.isFinite(price) && price > 0 && price >= minPrice)
+          onPriceChange(price);
       }}
       onBlur={() => {
         if (draft !== null) {
@@ -712,7 +850,9 @@ function PosPriceInput({ item, disabled, onPriceChange }: {
           if (!draft.trim() || !Number.isFinite(price) || price <= 0) {
             toast.error("El precio debe ser mayor que cero.");
           } else if (price < minPrice) {
-            toast.error(`El precio no puede ser menor al costo de S/ ${formatMoney(minPrice)}.`);
+            toast.error(
+              `El precio no puede ser menor al costo de S/ ${formatMoney(minPrice)}.`,
+            );
           }
         }
         setDraft(null);
@@ -732,7 +872,10 @@ const POSPage = () => {
   const [loadingView, setLoadingView] = useState(false);
   const [viewError, setViewError] = useState("");
   const [viewTab, setViewTab] = useState<"detail" | "pdf">("detail");
-  const [viewReceipt, setViewReceipt] = useState<Record<string, unknown> | null>(null);
+  const [viewReceipt, setViewReceipt] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const [generatingViewedPdf, setGeneratingViewedPdf] = useState(false);
   const [sendingInvoice, setSendingInvoice] = useState(false);
   const [invoiceOutcomeUnknown, setInvoiceOutcomeUnknown] = useState(false);
@@ -758,7 +901,9 @@ const POSPage = () => {
   const openingMesaIdRef = useRef<number | null>(null);
   const selectedMesaRef = useRef<MesaReadyToCharge | null>(null);
   const selectedMesaOrderIdRef = useRef("");
-  const mesaRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mesaRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const [savingSale, setSavingSale] = useState(false);
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const savingSaleRef = useRef(false);
@@ -805,12 +950,20 @@ const POSPage = () => {
   const paymentCash = watch("paymentCash");
   const location = useLocation();
   selectedMesaOrderIdRef.current = selectedMesaOrderId;
-  selectedMesaRef.current = mesasReadyToCharge.find((mesa) => String(mesa.idOrden) === selectedMesaOrderId) ?? selectedMesaRef.current;
+  selectedMesaRef.current =
+    mesasReadyToCharge.find(
+      (mesa) => String(mesa.idOrden) === selectedMesaOrderId,
+    ) ?? selectedMesaRef.current;
   const cartItems = usePosStore((state) => state.items);
   const cartTotals = usePosStore(selectTotals);
   const items = isReadOnly ? viewItems : cartItems;
   const totals = isReadOnly
-    ? { ...cartTotals, total: viewTotal, subTotal: viewTotal, itemCount: viewItems.reduce((sum, item) => sum + item.cantidad, 0) }
+    ? {
+        ...cartTotals,
+        total: viewTotal,
+        subTotal: viewTotal,
+        itemCount: viewItems.reduce((sum, item) => sum + item.cantidad, 0),
+      }
     : cartTotals;
   const updateQuantity = usePosStore((state) => state.updateQuantity);
   const updatePrice = usePosStore((state) => state.updatePrice);
@@ -828,9 +981,11 @@ const POSPage = () => {
     if (!selectedMesaOrderId || isReadOnly || !catalogProducts.length) return;
     let changed = false;
     const updated = cartItems.map((item) => {
-      const product = catalogProducts.find((candidate) =>
-        candidate.id === item.productId &&
-        normalizeText(candidate.unidadMedida).toLowerCase() === normalizeText(item.unidadMedida).toLowerCase(),
+      const product = catalogProducts.find(
+        (candidate) =>
+          candidate.id === item.productId &&
+          normalizeText(candidate.unidadMedida).toLowerCase() ===
+            normalizeText(item.unidadMedida).toLowerCase(),
       );
       if (!product) return item;
       const cost = Math.max(0, toDecimal(product.preCosto));
@@ -839,20 +994,37 @@ const POSPage = () => {
       return { ...item, precioMinimo: cost };
     });
     if (changed) setStoreItems(updated);
-  }, [cartItems, catalogProducts, isReadOnly, selectedMesaOrderId, setStoreItems]);
-  const { clients, fetchClients, addClient, updateClient, deleteClient } = useClientsStore();
+  }, [
+    cartItems,
+    catalogProducts,
+    isReadOnly,
+    selectedMesaOrderId,
+    setStoreItems,
+  ]);
+  const { clients, fetchClients, addClient, updateClient, deleteClient } =
+    useClientsStore();
   const closeDialog = useDialogStore((state) => state.closeDialog);
   const openDialog = useDialogStore((state) => state.openDialog);
   const user = useAuthStore((state) => state.user);
-  const { resetDraftForNewSale, markDraftAsConfirmed } = usePosCartDraftPersistence({
-    enabled: !isReadOnly,
-    autosave: true,
-    hydrateFromStorage: true,
-  });
-  const requiresBankSelection = Boolean(paymentMethod) && !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
-  const requiresOperationNumber = ["DEPOSITO", "YAPE/DEPOSITO"].includes(paymentMethod);
-  const isMixedCashPayment = paymentMethod.includes("/") && paymentMethod.includes("EFECTIVO");
-  const automaticBank = ["YAPE", "YAPE/EFECTIVO", "TARJETA"].includes(paymentMethod) ? "BCP" : null;
+  const { resetDraftForNewSale, markDraftAsConfirmed } =
+    usePosCartDraftPersistence({
+      enabled: !isReadOnly,
+      autosave: true,
+      hydrateFromStorage: true,
+    });
+  const requiresBankSelection =
+    Boolean(paymentMethod) &&
+    !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
+  const requiresOperationNumber = ["DEPOSITO", "YAPE/DEPOSITO"].includes(
+    paymentMethod,
+  );
+  const isMixedCashPayment =
+    paymentMethod.includes("/") && paymentMethod.includes("EFECTIVO");
+  const automaticBank = ["YAPE", "YAPE/EFECTIVO", "TARJETA"].includes(
+    paymentMethod,
+  )
+    ? "BCP"
+    : null;
   const isTableOrderCartLocked =
     isReadOnly || loadingMesaOrder || toPositiveInt(selectedMesaOrderId, 0) > 0;
   const isProforma = docTypeCode === "101";
@@ -875,7 +1047,9 @@ const POSPage = () => {
         igv: 0,
         documentTotal: subtotalWithoutIgv,
         cardAdditional:
-          paymentMethod === "TARJETA" ? roundCurrency(subtotalWithoutIgv * 0.05) : 0,
+          paymentMethod === "TARJETA"
+            ? roundCurrency(subtotalWithoutIgv * 0.05)
+            : 0,
       };
     }
 
@@ -904,20 +1078,47 @@ const POSPage = () => {
     : roundCurrency(fiscalSummary.documentTotal + fiscalSummary.cardAdditional);
 
   useEffect(() => {
-    const selectedClient = clients.find((client) => client.id === Number(clienteId));
+    const selectedClient = clients.find(
+      (client) => client.id === Number(clienteId),
+    );
     if (selectedClient || !isReadOnly) {
-      setPaymentFormValue("otherDocument", docTypeCode === "01" ? selectedClient?.dni ?? "" : selectedClient?.ruc ?? "");
+      setPaymentFormValue(
+        "otherDocument",
+        docTypeCode === "01"
+          ? (selectedClient?.dni ?? "")
+          : (selectedClient?.ruc ?? ""),
+      );
       setPaymentFormValue("customerPhone", selectedClient?.telefonoMovil ?? "");
     }
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
 
   useEffect(() => {
     if (isReadOnly) return;
-    const deposit = isMixedCashPayment ? Math.min(Math.max(0, Number(paymentDeposit) || 0), totalAPagar) : paymentMethod === "EFECTIVO" || paymentMethod === "(SELECCIONE)" ? 0 : totalAPagar;
-    const cash = paymentMethod === "EFECTIVO" ? totalAPagar : isMixedCashPayment ? Math.max(totalAPagar - deposit, 0) : 0;
-    if (!isMixedCashPayment) setPaymentFormValue("paymentDeposit", deposit ? formatMoney(deposit) : "");
+    const deposit = isMixedCashPayment
+      ? Math.min(Math.max(0, Number(paymentDeposit) || 0), totalAPagar)
+      : paymentMethod === "EFECTIVO" || paymentMethod === "(SELECCIONE)"
+        ? 0
+        : totalAPagar;
+    const cash =
+      paymentMethod === "EFECTIVO"
+        ? totalAPagar
+        : isMixedCashPayment
+          ? Math.max(totalAPagar - deposit, 0)
+          : 0;
+    if (!isMixedCashPayment)
+      setPaymentFormValue(
+        "paymentDeposit",
+        deposit ? formatMoney(deposit) : "",
+      );
     setPaymentFormValue("paymentCash", cash ? formatMoney(cash) : "");
-  }, [isReadOnly, isMixedCashPayment, paymentMethod, paymentDeposit, setPaymentFormValue, totalAPagar]);
+  }, [
+    isReadOnly,
+    isMixedCashPayment,
+    paymentMethod,
+    paymentDeposit,
+    setPaymentFormValue,
+    totalAPagar,
+  ]);
 
   useEffect(() => {
     setPaymentDraft({
@@ -950,13 +1151,22 @@ const POSPage = () => {
       return;
     }
     if (automaticBank) {
-      if (currentBank !== automaticBank) setPaymentFormValue("bankEntity", automaticBank, { shouldDirty: false });
+      if (currentBank !== automaticBank)
+        setPaymentFormValue("bankEntity", automaticBank, {
+          shouldDirty: false,
+        });
       return;
     }
     if (!currentBank || currentBank === "-") {
       setPaymentFormValue("bankEntity", "(SELECCIONE)", { shouldDirty: false });
     }
-  }, [automaticBank, getPaymentFormValues, isReadOnly, requiresBankSelection, setPaymentFormValue]);
+  }, [
+    automaticBank,
+    getPaymentFormValues,
+    isReadOnly,
+    requiresBankSelection,
+    setPaymentFormValue,
+  ]);
 
   useEffect(() => {
     if (!clients.length) {
@@ -965,14 +1175,40 @@ const POSPage = () => {
   }, [clients.length, fetchClients]);
 
   useEffect(() => {
-    if (isReadOnly || docTypeCode === "01" || clienteId || paymentFormMethods.getFieldState("clienteId").isDirty || normalizeText(getPaymentFormValues("customerName"))) return;
-    const general = clients.find((client) => normalizeText(client.nombreRazon).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === "PUBLICO GENERAL" && /^0{8}$/.test(normalizeText(client.dni)));
+    if (
+      isReadOnly ||
+      docTypeCode === "01" ||
+      clienteId ||
+      paymentFormMethods.getFieldState("clienteId").isDirty ||
+      normalizeText(getPaymentFormValues("customerName"))
+    )
+      return;
+    const general = clients.find(
+      (client) =>
+        normalizeText(client.nombreRazon)
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase() === "PUBLICO GENERAL" &&
+        /^0{8}$/.test(normalizeText(client.dni)),
+    );
     if (!general) return;
     setPaymentFormValue("clienteId", general.id, { shouldDirty: false });
-    setPaymentFormValue("customerName", general.nombreRazon, { shouldDirty: false });
+    setPaymentFormValue("customerName", general.nombreRazon, {
+      shouldDirty: false,
+    });
     setPaymentFormValue("customerId", general.dni, { shouldDirty: false });
-    setPaymentFormValue("deliveryAddress", general.direccionDespacho ?? "", { shouldDirty: false });
-  }, [clients, clienteId, docTypeCode, isReadOnly, paymentFormMethods, getPaymentFormValues, setPaymentFormValue]);
+    setPaymentFormValue("deliveryAddress", general.direccionDespacho ?? "", {
+      shouldDirty: false,
+    });
+  }, [
+    clients,
+    clienteId,
+    docTypeCode,
+    isReadOnly,
+    paymentFormMethods,
+    getPaymentFormValues,
+    setPaymentFormValue,
+  ]);
 
   useEffect(() => {
     if (isReadOnly || docTypeCode !== "01") return;
@@ -985,16 +1221,28 @@ const POSPage = () => {
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
 
   useEffect(() => {
-    if (!isReadOnly && !requiresOperationNumber && normalizeText(getPaymentFormValues("nroOperacion")))
+    if (
+      !isReadOnly &&
+      !requiresOperationNumber &&
+      normalizeText(getPaymentFormValues("nroOperacion"))
+    )
       setPaymentFormValue("nroOperacion", "", { shouldDirty: false });
-  }, [requiresOperationNumber, isReadOnly, getPaymentFormValues, setPaymentFormValue]);
+  }, [
+    requiresOperationNumber,
+    isReadOnly,
+    getPaymentFormValues,
+    setPaymentFormValue,
+  ]);
 
   useEffect(() => {
     if (!isReadOnly) return;
     const client = clients.find((item) => item.id === Number(clienteId));
     if (!client) return;
     setPaymentFormValue("customerName", client.nombreRazon ?? "");
-    setPaymentFormValue("customerId", docTypeCode === "01" ? client.ruc ?? "" : client.dni ?? "");
+    setPaymentFormValue(
+      "customerId",
+      docTypeCode === "01" ? (client.ruc ?? "") : (client.dni ?? ""),
+    );
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
 
   useEffect(() => {
@@ -1016,43 +1264,67 @@ const POSPage = () => {
     void (async () => {
       try {
         const [header, detail] = await Promise.all([
-          apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}`), method: "GET" }),
+          apiRequest<unknown>({
+            url: buildApiUrl(`/Nota/${id}`),
+            method: "GET",
+          }),
           loadSavedSaleDetails(id),
         ]);
         if (!active) return;
-        if (!isRecord(header) || "isAxiosError" in header || !Array.isArray(detail)) {
+        if (
+          !isRecord(header) ||
+          "isAxiosError" in header ||
+          !Array.isArray(detail)
+        ) {
           throw new Error("No se pudieron cargar los datos de la venta.");
         }
         const doc = normalizeText(header.notaDocu).toUpperCase();
-        const type = doc.includes("FACTURA") ? "01" : doc.includes("PROFORMA") ? "101" : "03";
+        const type = doc.includes("FACTURA")
+          ? "01"
+          : doc.includes("PROFORMA")
+            ? "101"
+            : "03";
         const mapped = mapSavedSaleItems(header, detail);
         setViewItems(mapped);
         setViewReceipt(header);
         setViewTotal(Number(header.notaPagar ?? header.notaTotal ?? 0) || 0);
         paymentFormMethods.reset({
           docTypeCode: type,
-          paymentMethod: normalizeText(header.notaFormaPago, "EFECTIVO") as PosPaymentFormValues["paymentMethod"],
+          paymentMethod: normalizeText(
+            header.notaFormaPago,
+            "EFECTIVO",
+          ) as PosPaymentFormValues["paymentMethod"],
           clienteId: toPositiveInt(header.clienteId, 0) || null,
           customerName: normalizeText(header.clienteNombre),
-          customerId: normalizeText(type === "01" ? header.clienteRuc : header.clienteDni),
+          customerId: normalizeText(
+            type === "01" ? header.clienteRuc : header.clienteDni,
+          ),
           bankEntity: normalizeText(header.entidadBancaria, "-"),
           nroOperacion: normalizeText(header.nroOperacion),
           issueDate: dateForInput(normalizeText(header.notaFecha)),
-          correlativeDisplay: [header.notaSerie, header.notaNumero].map((value) => normalizeText(value)).filter(Boolean).join("-"),
+          correlativeDisplay: [header.notaSerie, header.notaNumero]
+            .map((value) => normalizeText(value))
+            .filter(Boolean)
+            .join("-"),
           paymentDeposit: normalizeText(header.deposito, ""),
           paymentCash: normalizeText(header.efectivo, ""),
-          otherDocument: normalizeText(type === "01" ? header.clienteDni : header.clienteRuc),
+          otherDocument: normalizeText(
+            type === "01" ? header.clienteDni : header.clienteRuc,
+          ),
           customerPhone: normalizeText(header.notaTelefono),
           deliveryAddress: normalizeText(header.notaDireccion),
         });
       } catch (error) {
-        if (active) setViewError("No se pudo cargar la venta. Intenta nuevamente.");
+        if (active)
+          setViewError("No se pudo cargar la venta. Intenta nuevamente.");
         console.error("Error al consultar venta", error);
       } finally {
         if (active) setLoadingView(false);
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [isReadOnly, viewNoteId, paymentFormMethods.reset]);
 
   const uniqueClients = useMemo(() => {
@@ -1077,7 +1349,10 @@ const POSPage = () => {
     return result;
   }, [clients]);
 
-  const clientSearchIndex = useMemo(() => indexSaleClients(uniqueClients), [uniqueClients]);
+  const clientSearchIndex = useMemo(
+    () => indexSaleClients(uniqueClients),
+    [uniqueClients],
+  );
 
   const clientOptions = useMemo<CustomerOption[]>(
     () =>
@@ -1134,10 +1409,21 @@ const POSPage = () => {
     const foundClient = clients.find((client) => client.id === option.id);
     if (foundClient) {
       const hasRuc = /^\d{11}$/.test(normalizeText(foundClient.ruc));
-      if (hasRuc) setPaymentFormValue("docTypeCode", "01", { shouldDirty: true });
-      setPaymentFormValue("customerName", foundClient.nombreRazon, { shouldDirty: true });
-      setPaymentFormValue("customerId", hasRuc || docTypeCode === "01" ? foundClient.ruc : foundClient.dni, { shouldDirty: true });
-      setPaymentFormValue("deliveryAddress", foundClient.direccionDespacho ?? "", { shouldDirty: true });
+      if (hasRuc)
+        setPaymentFormValue("docTypeCode", "01", { shouldDirty: true });
+      setPaymentFormValue("customerName", foundClient.nombreRazon, {
+        shouldDirty: true,
+      });
+      setPaymentFormValue(
+        "customerId",
+        hasRuc || docTypeCode === "01" ? foundClient.ruc : foundClient.dni,
+        { shouldDirty: true },
+      );
+      setPaymentFormValue(
+        "deliveryAddress",
+        foundClient.direccionDespacho ?? "",
+        { shouldDirty: true },
+      );
       setPaymentFormValue("clienteId", foundClient.id, { shouldDirty: true });
       return;
     }
@@ -1215,12 +1501,15 @@ const POSPage = () => {
       let page = 1;
       while (true) {
         const response = await apiRequest<unknown>({
-          url: buildApiUrl(`/Mesa/pedidos?estados=${encodeURIComponent(POS_TABLE_ORDER_STATES)}&page=${page}&pageSize=100`),
+          url: buildApiUrl(
+            `/Mesa/pedidos?estados=${encodeURIComponent(POS_TABLE_ORDER_STATES)}&page=${page}&pageSize=100`,
+          ),
           method: "GET",
           fallback: null,
         });
         if (requestId !== mesaRequestsRef.current) return;
-        if (!Array.isArray(response)) throw new Error("Consulta de mesas fallida");
+        if (!Array.isArray(response))
+          throw new Error("Consulta de mesas fallida");
         const rawRows = parseMesasReadyPayload(response);
         const rows = rawRows
           .map(mapMesaReadyToCharge)
@@ -1245,8 +1534,15 @@ const POSPage = () => {
         const selectedId = selectedMesaOrderIdRef.current;
         const previous = selectedMesaRef.current;
         const current = rows.find((row) => String(row.idOrden) === selectedId);
-        if (selectedId && (!current || (previous && String(previous.idOrden) === selectedId &&
-          (previous.idMesa !== current.idMesa || previous.estadoOrden !== current.estadoOrden || previous.total !== current.total)))) {
+        if (
+          selectedId &&
+          (!current ||
+            (previous &&
+              String(previous.idOrden) === selectedId &&
+              (previous.idMesa !== current.idMesa ||
+                previous.estadoOrden !== current.estadoOrden ||
+                previous.total !== current.total)))
+        ) {
           setMesaNeedsRefresh(true);
         }
         setMesasReadyToCharge(rows);
@@ -1258,7 +1554,8 @@ const POSPage = () => {
         toast.error("No se pudo cargar la lista de mesas para cobrar.");
       }
     } finally {
-      if (requestId === mesaRequestsRef.current) setLoadingMesasReadyToCharge(false);
+      if (requestId === mesaRequestsRef.current)
+        setLoadingMesasReadyToCharge(false);
     }
   }, []);
 
@@ -1266,19 +1563,33 @@ const POSPage = () => {
     if (isReadOnly) return;
     void fetchProductCatalog();
     void fetchMesasReadyToCharge(false);
-    return () => { mesaRequestsRef.current += 1; };
+    return () => {
+      mesaRequestsRef.current += 1;
+    };
   }, [fetchMesasReadyToCharge, fetchProductCatalog, isReadOnly]);
 
   const invalidateMesaSelection = (change: MesasEvent) => {
-    const ids = Array.isArray(change.mesas) ? change.mesas.filter((id) => Number.isInteger(id) && id > 0) : [];
+    const ids = Array.isArray(change.mesas)
+      ? change.mesas.filter((id) => Number.isInteger(id) && id > 0)
+      : [];
     const selected = selectedMesaRef.current;
     const selectedId = selectedMesaOrderIdRef.current;
-    const affectsSelected = Boolean(selectedId) && (!ids.length || !selected || String(selected.idOrden) !== selectedId || ids.includes(selected.idMesa));
-    const affectsOpening = openingMesaIdRef.current !== null && (!ids.length || ids.includes(openingMesaIdRef.current));
+    const affectsSelected =
+      Boolean(selectedId) &&
+      (!ids.length ||
+        !selected ||
+        String(selected.idOrden) !== selectedId ||
+        ids.includes(selected.idMesa));
+    const affectsOpening =
+      openingMesaIdRef.current !== null &&
+      (!ids.length || ids.includes(openingMesaIdRef.current));
     if (affectsSelected || affectsOpening) mesaChangeVersionRef.current += 1;
     if (affectsSelected) setMesaNeedsRefresh(true);
     if (mesaRefreshTimerRef.current) clearTimeout(mesaRefreshTimerRef.current);
-    mesaRefreshTimerRef.current = setTimeout(() => void fetchMesasReadyToCharge(true), 250);
+    mesaRefreshTimerRef.current = setTimeout(
+      () => void fetchMesasReadyToCharge(true),
+      250,
+    );
   };
   const realtimeConnected = useMesasRealtime({
     enabled: !isReadOnly,
@@ -1289,10 +1600,19 @@ const POSPage = () => {
       if (selectedMesaOrderIdRef.current) setMesaNeedsRefresh(true);
     },
   });
-  useEffect(() => () => { if (mesaRefreshTimerRef.current) clearTimeout(mesaRefreshTimerRef.current); }, []);
+  useEffect(
+    () => () => {
+      if (mesaRefreshTimerRef.current)
+        clearTimeout(mesaRefreshTimerRef.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (isReadOnly || realtimeConnected) return;
-    const intervalId = window.setInterval(() => void fetchMesasReadyToCharge(true), 30000);
+    const intervalId = window.setInterval(
+      () => void fetchMesasReadyToCharge(true),
+      30000,
+    );
     return () => window.clearInterval(intervalId);
   }, [fetchMesasReadyToCharge, isReadOnly, realtimeConnected]);
 
@@ -1322,7 +1642,13 @@ const POSPage = () => {
 
     clearEditingNota();
     setSelectedMesaOrderId("");
-  }, [clearCart, clearEditingNota, isReadOnly, location.state, resetDraftForNewSale]);
+  }, [
+    clearCart,
+    clearEditingNota,
+    isReadOnly,
+    location.state,
+    resetDraftForNewSale,
+  ]);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -1352,8 +1678,13 @@ const POSPage = () => {
       });
 
       const selection = resolveMesaSelectionPayload(selectionResponse);
-      if (!selection || String(selection.tieneOrdenActiva).toLowerCase() !== "true") {
-        toast.error("La mesa ya no tiene un pedido activo. Actualiza el listado.");
+      if (
+        !selection ||
+        String(selection.tieneOrdenActiva).toLowerCase() !== "true"
+      ) {
+        toast.error(
+          "La mesa ya no tiene un pedido activo. Actualiza el listado.",
+        );
         void fetchMesasReadyToCharge(true);
         return;
       }
@@ -1386,11 +1717,18 @@ const POSPage = () => {
       const mappedItems = rawItems
         .map(mapNotaDetalleToPosItem)
         .map((item) => {
-          const product = catalogProducts.find((candidate) =>
-            candidate.id === item.productId &&
-            normalizeText(candidate.unidadMedida).toLowerCase() === normalizeText(item.unidadMedida).toLowerCase(),
+          const product = catalogProducts.find(
+            (candidate) =>
+              candidate.id === item.productId &&
+              normalizeText(candidate.unidadMedida).toLowerCase() ===
+                normalizeText(item.unidadMedida).toLowerCase(),
           );
-          return { ...item, precioMinimo: product ? Math.max(0, toDecimal(product.preCosto)) : undefined };
+          return {
+            ...item,
+            precioMinimo: product
+              ? Math.max(0, toDecimal(product.preCosto))
+              : undefined,
+          };
         })
         .filter((item) => Number(item.cantidad ?? 0) > 0);
 
@@ -1400,7 +1738,9 @@ const POSPage = () => {
       }
 
       if (changeVersion !== mesaChangeVersionRef.current) {
-        toast.error("La mesa cambió mientras se cargaba. Selecciónala nuevamente.");
+        toast.error(
+          "La mesa cambió mientras se cargaba. Selecciónala nuevamente.",
+        );
         return;
       }
 
@@ -1459,11 +1799,27 @@ const POSPage = () => {
     const customerId = normalizeText(paymentDraft.customerId);
     const customerDigitsOnly = customerId.replace(/\D/g, "");
 
-    if (!["EFECTIVO", "DEPOSITO", "TARJETA", "YAPE", "TRANSFERENCIA", "YAPE/DEPOSITO", "EFECTIVO/DEPOSITO", "TARJETA/EFECTIVO", "YAPE/EFECTIVO", "TARJETA/DEPOSITO"].includes(normalizeText(paymentDraft.paymentMethod).toUpperCase())) {
+    if (
+      ![
+        "EFECTIVO",
+        "DEPOSITO",
+        "TARJETA",
+        "YAPE",
+        "TRANSFERENCIA",
+        "YAPE/DEPOSITO",
+        "EFECTIVO/DEPOSITO",
+        "TARJETA/EFECTIVO",
+        "YAPE/EFECTIVO",
+        "TARJETA/DEPOSITO",
+      ].includes(normalizeText(paymentDraft.paymentMethod).toUpperCase())
+    ) {
       toast.error("Selecciona una forma de pago.");
       return false;
     }
-    if (isMixedCashPayment && (!(Number(paymentDeposit) > 0) || Number(paymentDeposit) >= totalAPagar)) {
+    if (
+      isMixedCashPayment &&
+      (!(Number(paymentDeposit) > 0) || Number(paymentDeposit) >= totalAPagar)
+    ) {
       toast.error("Efectivo y depósito deben ser mayores que cero.");
       return false;
     }
@@ -1513,18 +1869,27 @@ const POSPage = () => {
 
   const handleProductsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (isReadOnly) return;
-    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing
+    )
+      return;
     if ((event.target as HTMLElement).closest("select")) return;
     event.preventDefault();
     event.stopPropagation();
     showCart();
   };
 
-  const handleProductSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleProductSearchKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (event.key !== "Enter" && event.key !== "ArrowDown") return;
     const group = showCatalog ? "pos-catalog-quantity" : "pos-cart-quantity";
     const firstInput = Array.from(
-      productsPanelRef.current?.querySelectorAll<HTMLInputElement>(`[data-nav-group="${group}"]`) ?? [],
+      productsPanelRef.current?.querySelectorAll<HTMLInputElement>(
+        `[data-nav-group="${group}"]`,
+      ) ?? [],
     ).find((input) => !input.disabled && input.getClientRects().length > 0);
     if (!firstInput) return;
     event.preventDefault();
@@ -1532,14 +1897,20 @@ const POSPage = () => {
   };
 
   const confirmSale = async () => {
-    if (docTypeCode !== "101" && tasaIgv === null) { toast.error("No se pudo cargar la tasa IGV de la compañía."); return; }
+    if (docTypeCode !== "101" && tasaIgv === null) {
+      toast.error("No se pudo cargar la tasa IGV de la compañía.");
+      return;
+    }
     if (savingSaleRef.current || loadingMesaOrder || saleOutcomeUnknown) return;
     if (selectedMesaOrderId && mesaNeedsRefresh) {
       toast.error("La mesa cambió. Actualiza el pedido antes de cobrar.");
       return;
     }
     const issueDate = getPaymentFormValues("issueDate");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate) || Number.isNaN(Date.parse(`${issueDate}T00:00:00`))) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(issueDate) ||
+      Number.isNaN(Date.parse(`${issueDate}T00:00:00`))
+    ) {
       toast.error("Selecciona una fecha de emisión válida.");
       return;
     }
@@ -1547,11 +1918,23 @@ const POSPage = () => {
       toast.error("Agrega productos al carrito.");
       return;
     }
-    if (items.some((item) => !Number.isFinite(Number(item.cantidad)) || Number(item.cantidad) <= 0)) {
+    if (
+      items.some(
+        (item) =>
+          !Number.isFinite(Number(item.cantidad)) || Number(item.cantidad) <= 0,
+      )
+    ) {
       toast.error("Hay productos con cantidad inválida.");
       return;
     }
-    if (items.some((item) => !Number.isFinite(Number(item.precio)) || Number(item.precio) <= 0 || Number(item.precio) < Number(item.precioMinimo ?? 0))) {
+    if (
+      items.some(
+        (item) =>
+          !Number.isFinite(Number(item.precio)) ||
+          Number(item.precio) <= 0 ||
+          Number(item.precio) < Number(item.precioMinimo ?? 0),
+      )
+    ) {
       toast.error("Revisa el precio de los productos.");
       return;
     }
@@ -1562,7 +1945,9 @@ const POSPage = () => {
     }
     const usuarioId = toPositiveInt(user?.id, 0);
     if (!usuarioId) {
-      toast.error("No se encontró el usuario de caja. Inicia sesión nuevamente.");
+      toast.error(
+        "No se encontró el usuario de caja. Inicia sesión nuevamente.",
+      );
       return;
     }
 
@@ -1571,28 +1956,31 @@ const POSPage = () => {
       "01": { docu: "FACTURA", serie: "FA01" },
       "101": { docu: "PROFORMA V", serie: "0001" },
     }[paymentDraft.docTypeCode];
-    const monetary = paymentDraft.docTypeCode === "101"
-      ? {
-          subtotalWithoutIgv: fiscalSummary.gravada,
-          totalWithIgv: fiscalSummary.documentTotal,
-          igv: 0,
-          lines: items.map((item) => ({
-            quantity: Number(item.cantidad),
-            unitCode: normalizeSunatUnitCode(item.unidadMedida ?? "UND"),
-            unitPriceWithoutIgv: roundCurrency(Number(item.precio)),
-            importeWithoutIgv: roundCurrency(Number(item.cantidad) * roundCurrency(Number(item.precio))),
-          })),
-        }
-      : buildSaleMonetarySummary({
-          lines: items.map((item) => ({
-            quantity: Number(item.cantidad),
-            unitPrice: Number(item.precio),
-            unitMeasure: item.unidadMedida ?? "UND",
-          })),
-          porcentajeIgv: tasaIgv ?? 18,
-      pricesIncludeIgv: true,
-          targetTotalWithIgv: roundCurrency(totals.total),
-        });
+    const monetary =
+      paymentDraft.docTypeCode === "101"
+        ? {
+            subtotalWithoutIgv: fiscalSummary.gravada,
+            totalWithIgv: fiscalSummary.documentTotal,
+            igv: 0,
+            lines: items.map((item) => ({
+              quantity: Number(item.cantidad),
+              unitCode: normalizeSunatUnitCode(item.unidadMedida ?? "UND"),
+              unitPriceWithoutIgv: roundCurrency(Number(item.precio)),
+              importeWithoutIgv: roundCurrency(
+                Number(item.cantidad) * roundCurrency(Number(item.precio)),
+              ),
+            })),
+          }
+        : buildSaleMonetarySummary({
+            lines: items.map((item) => ({
+              quantity: Number(item.cantidad),
+              unitPrice: Number(item.precio),
+              unitMeasure: item.unidadMedida ?? "UND",
+            })),
+            porcentajeIgv: tasaIgv ?? 18,
+            pricesIncludeIgv: true,
+            targetTotalWithIgv: roundCurrency(totals.total),
+          });
     const detalles = items.map((item, index) => {
       const line = monetary.lines[index];
       return {
@@ -1638,7 +2026,9 @@ const POSPage = () => {
       notaFormaPago: paymentDraft.paymentMethod,
       notaCondicion: "ALCONTADO",
       notaDireccion: normalizeText(getPaymentFormValues("deliveryAddress")),
-      notaTelefono: clients.find((client) => client.id === Number(paymentDraft.clienteId))?.telefonoMovil ?? "",
+      notaTelefono:
+        clients.find((client) => client.id === Number(paymentDraft.clienteId))
+          ?.telefonoMovil ?? "",
       notaDias: 1,
       notaFechaPago: now.toISOString(),
       notaSubtotal: monetary.subtotalWithoutIgv,
@@ -1670,37 +2060,76 @@ const POSPage = () => {
       const response = await apiRequest<unknown>({
         url: buildApiUrl(orderId ? "/Nota/guardar" : "/Nota/crearOrden"),
         method: "POST",
-        data: { usuarioId, idOrden: orderId, nota, detalles, porcentajeIgv: tasaIgv },
+        data: {
+          usuarioId,
+          idOrden: orderId,
+          nota,
+          detalles,
+          porcentajeIgv: tasaIgv,
+        },
       });
-      if (response && typeof response === "object" && "isAxiosError" in response) {
-        const error = response as { response?: { status?: number; data?: { mensaje?: string; detalle?: string; message?: string } | string } };
+      if (
+        response &&
+        typeof response === "object" &&
+        "isAxiosError" in response
+      ) {
+        const error = response as {
+          response?: {
+            status?: number;
+            data?:
+              | { mensaje?: string; detalle?: string; message?: string }
+              | string;
+          };
+        };
         const data = error.response?.data;
-        const message = typeof data === "string" ? data : data?.detalle || data?.mensaje || data?.message;
+        const message =
+          typeof data === "string"
+            ? data
+            : data?.detalle || data?.mensaje || data?.message;
         if (!error.response?.status || error.response.status >= 500) {
           setSaleOutcomeUnknown(true);
-          toast.error("No se pudo confirmar el resultado. Revisa Nota Pedido antes de recargar y reintentar.");
+          toast.error(
+            "No se pudo confirmar el resultado. Revisa Nota Pedido antes de recargar y reintentar.",
+          );
           return;
         }
-        toast.error(message || "No se pudo confirmar la venta. Verifica su estado antes de reintentar.");
+        toast.error(
+          message ||
+            "No se pudo confirmar la venta. Verifica su estado antes de reintentar.",
+        );
         return;
       }
-      const record = response && typeof response === "object" ? response as Record<string, unknown> : null;
+      const record =
+        response && typeof response === "object"
+          ? (response as Record<string, unknown>)
+          : null;
       const result = record?.resultado ?? record?.Resultado ?? response;
       const resultText = String(result ?? "").trim();
       if (result === false || /^(false|error|0)$/i.test(resultText)) {
-        toast.error("No se pudo registrar la venta. Verifica que tengas una caja activa.");
+        toast.error(
+          "No se pudo registrar la venta. Verifica que tengas una caja activa.",
+        );
         return;
       }
       const match = resultText.match(/^(\d+)(?:¬|$)/);
-      const saleId = Number(record?.notaId ?? record?.idNota ?? match?.[1] ?? 0);
+      const saleId = Number(
+        record?.notaId ?? record?.idNota ?? match?.[1] ?? 0,
+      );
       if (!Number.isSafeInteger(saleId) || saleId <= 0) {
         setSaleOutcomeUnknown(true);
-        toast.error("La respuesta no confirma el registro. Revisa Nota Pedido antes de reintentar.");
+        toast.error(
+          "La respuesta no confirma el registro. Revisa Nota Pedido antes de reintentar.",
+        );
         return;
       }
 
       try {
-        await markDraftAsConfirmed({ noteId: saleId, paymentMethod: paymentDraft.paymentMethod, customerName: paymentDraft.customerName, total: totalAPagar });
+        await markDraftAsConfirmed({
+          noteId: saleId,
+          paymentMethod: paymentDraft.paymentMethod,
+          customerName: paymentDraft.customerName,
+          total: totalAPagar,
+        });
         await resetDraftForNewSale();
       } catch (error) {
         console.error("No se pudo limpiar el borrador de la venta", error);
@@ -1716,39 +2145,74 @@ const POSPage = () => {
       setPaymentFormValue("issueDate", getLocalDateISO());
       setShowCatalog(true);
       void fetchMesasReadyToCharge(true);
-      const emission = record?.emision && typeof record.emision === "object" ? record.emision as Record<string, unknown> : null;
-      const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(String(emission?.aceptado ?? "").trim().toLowerCase());
-      const registration = emission?.registro_bd && typeof emission.registro_bd === "object" ? emission.registro_bd as Record<string, unknown> : null;
-      const files = emission?.archivos && typeof emission.archivos === "object" ? emission.archivos as Record<string, unknown> : null;
+      const emission =
+        record?.emision && typeof record.emision === "object"
+          ? (record.emision as Record<string, unknown>)
+          : null;
+      const accepted = ["true", "1", "si", "verdadero", "yes", "ok"].includes(
+        String(emission?.aceptado ?? "")
+          .trim()
+          .toLowerCase(),
+      );
+      const registration =
+        emission?.registro_bd && typeof emission.registro_bd === "object"
+          ? (emission.registro_bd as Record<string, unknown>)
+          : null;
+      const files =
+        emission?.archivos && typeof emission.archivos === "object"
+          ? (emission.archivos as Record<string, unknown>)
+          : null;
       if (paymentDraft.docTypeCode === "03") {
-        toast.success("Venta registrada. La boleta quedó pendiente para el resumen.");
+        toast.success(
+          "Venta registrada. La boleta quedó pendiente para el resumen.",
+        );
       } else if (paymentDraft.docTypeCode === "01" && !accepted) {
-        const message = typeof emission?.mensaje === "string" ? emission.mensaje : "No se confirmó el envío automático. Revisa su estado antes de reintentar.";
+        const message =
+          typeof emission?.mensaje === "string"
+            ? emission.mensaje
+            : "No se confirmó el envío automático. Revisa su estado antes de reintentar.";
         toast.warning(`Venta registrada. ${message}`);
         navigate(`/sales/order_notes/${saleId}/view`);
       } else if (paymentDraft.docTypeCode === "01") {
         if (registration?.ok !== true) {
-          toast.warning("SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.");
+          toast.warning(
+            "SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.",
+          );
           navigate(`/sales/order_notes/${saleId}/view`);
         } else {
           toast.success("Venta registrada y factura aceptada por SUNAT.");
-          if (files?.ok === false) toast.warning("Factura aceptada, pero sus archivos están pendientes de guardar.");
+          if (files?.ok === false)
+            toast.warning(
+              "Factura aceptada, pero sus archivos están pendientes de guardar.",
+            );
         }
       } else {
         toast.success("Venta registrada correctamente.");
       }
-      if (paymentDraft.docTypeCode !== "01" || (accepted && registration?.ok === true)) {
+      if (
+        paymentDraft.docTypeCode !== "01" ||
+        (accepted && registration?.ok === true)
+      ) {
         void printSavedSale(saleId, user, tasaIgv)
-          .then(() => toast.success("Comprobante enviado a la impresora por el agente."))
+          .then(() =>
+            toast.success("Comprobante enviado a la impresora por el agente."),
+          )
           .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : "No se pudo enviar el comprobante a imprimir.";
-            toast.warning(`Venta ${saleId} guardada. ${message} Revisa la impresora antes de reintentar desde Nota pedidos.`);
+            const message =
+              error instanceof Error
+                ? error.message
+                : "No se pudo enviar el comprobante a imprimir.";
+            toast.warning(
+              `Venta ${saleId} guardada. ${message} Revisa la impresora antes de reintentar desde Nota pedidos.`,
+            );
           });
       }
     } catch (error) {
       console.error("Error al confirmar venta", error);
       setSaleOutcomeUnknown(true);
-      toast.error("No se pudo confirmar el resultado. Revisa Nota Pedido antes de reintentar.");
+      toast.error(
+        "No se pudo confirmar el resultado. Revisa Nota Pedido antes de reintentar.",
+      );
     } finally {
       savingSaleRef.current = false;
       setSavingSale(false);
@@ -1759,31 +2223,58 @@ const POSPage = () => {
     if (!viewNoteId || sendingInvoice || invoiceOutcomeUnknown) return;
     setSendingInvoice(true);
     try {
-      const response = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${viewNoteId}/factura/enviar`), method: "POST" });
+      const response = await apiRequest<unknown>({
+        url: buildApiUrl(`/Nota/${viewNoteId}/factura/enviar`),
+        method: "POST",
+      });
       if (!isRecord(response) || "isAxiosError" in response) {
-        const error = isRecord(response) && isRecord(response.response) ? response.response : null;
+        const error =
+          isRecord(response) && isRecord(response.response)
+            ? response.response
+            : null;
         const data = error && isRecord(error.data) ? error.data : null;
         const status = Number(error?.status || 0);
         if (!status || status >= 500) {
           setInvoiceOutcomeUnknown(true);
-          toast.warning("No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.");
-        } else toast.error(normalizeText(data?.mensaje, "No se pudo enviar la factura."));
+          toast.warning(
+            "No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.",
+          );
+        } else
+          toast.error(
+            normalizeText(data?.mensaje, "No se pudo enviar la factura."),
+          );
         return;
       }
       if (response.aceptado === true) {
-        setViewReceipt((old) => old ? { ...old, estadoSunat: "ENVIADO" } : old);
+        setViewReceipt((old) =>
+          old ? { ...old, estadoSunat: "ENVIADO" } : old,
+        );
         if (isRecord(response.registro_bd) && response.registro_bd.ok === false)
-          toast.warning("SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.");
+          toast.warning(
+            "SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.",
+          );
         else toast.success("Factura aceptada por SUNAT.");
         if (isRecord(response.archivos) && response.archivos.ok === false)
-          toast.warning(normalizeText(response.archivos.mensaje, "No se pudieron guardar todos los archivos; no vuelvas a enviar la factura."));
+          toast.warning(
+            normalizeText(
+              response.archivos.mensaje,
+              "No se pudieron guardar todos los archivos; no vuelvas a enviar la factura.",
+            ),
+          );
       } else {
         if (!normalizeText(response.cod_sunat)) setInvoiceOutcomeUnknown(true);
-        toast.warning(normalizeText(response.msj_sunat || response.mensaje, "No se confirmó la aceptación. Revisa el estado antes de reintentar."));
+        toast.warning(
+          normalizeText(
+            response.msj_sunat || response.mensaje,
+            "No se confirmó la aceptación. Revisa el estado antes de reintentar.",
+          ),
+        );
       }
     } catch {
       setInvoiceOutcomeUnknown(true);
-      toast.warning("No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.");
+      toast.warning(
+        "No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.",
+      );
     } finally {
       setSendingInvoice(false);
     }
@@ -1793,62 +2284,104 @@ const POSPage = () => {
     const hasRuc = /^\d{11}$/.test(normalizeText(client.ruc));
     const selectedType = hasRuc ? "01" : docTypeCode;
     if (hasRuc) setPaymentFormValue("docTypeCode", "01", { shouldDirty: true });
-    setPaymentFormValue("customerName", client.nombreRazon ?? "", { shouldDirty: true });
-    setPaymentFormValue("customerId", selectedType === "01" ? client.ruc ?? "" : client.dni ?? "", { shouldDirty: true });
-    setPaymentFormValue("otherDocument", selectedType === "01" ? client.dni ?? "" : client.ruc ?? "", { shouldDirty: true });
-    setPaymentFormValue("customerPhone", client.telefonoMovil ?? "", { shouldDirty: true });
-    setPaymentFormValue("deliveryAddress", client.direccionDespacho ?? "", { shouldDirty: true });
+    setPaymentFormValue("customerName", client.nombreRazon ?? "", {
+      shouldDirty: true,
+    });
+    setPaymentFormValue(
+      "customerId",
+      selectedType === "01" ? (client.ruc ?? "") : (client.dni ?? ""),
+      { shouldDirty: true },
+    );
+    setPaymentFormValue(
+      "otherDocument",
+      selectedType === "01" ? (client.dni ?? "") : (client.ruc ?? ""),
+      { shouldDirty: true },
+    );
+    setPaymentFormValue("customerPhone", client.telefonoMovil ?? "", {
+      shouldDirty: true,
+    });
+    setPaymentFormValue("deliveryAddress", client.direccionDespacho ?? "", {
+      shouldDirty: true,
+    });
     setPaymentFormValue("clienteId", client.id, { shouldDirty: true });
   };
 
   const handleOpenCreateClientModal = () => {
     openDialog({
-      title: "", maxWidth: "lg", fullWidth: true, hideCancelButton: true,
-      content: <CustomerDialogContent
-        onSelectClient={(client) => { selectClient(client); closeDialog(); }}
-        onCreateClient={async (data) => {
-          const result = await addClient(data);
-          if (!result.ok || !result.client) { toast.error(result.error ?? "No se pudo crear el cliente."); return false; }
-          selectClient(result.client);
-          closeDialog();
-          toast.success("Cliente creado correctamente.");
-          return true;
-        }}
-        onUpdateClient={async (client, data) => {
-          const result = await updateClient(client.id, data);
-          if (!result.ok) { toast.error(result.error ?? "No se pudo actualizar el cliente."); return false; }
-          const updated = useClientsStore.getState().clients.find((item) => item.id === client.id);
-          if (updated) selectClient(updated);
-          closeDialog();
-          toast.success("Cliente actualizado correctamente.");
-          return true;
-        }}
-        onDeleteClient={async (client) => {
-          const deleted = await deleteClient(client.id);
-          if (!deleted) { toast.error("No se pudo eliminar el cliente. Es posible que tenga ventas relacionadas."); return false; }
-          if (getPaymentFormValues("clienteId") === client.id) {
-            setPaymentFormValue("clienteId", null);
-            setPaymentFormValue("customerName", "");
-            setPaymentFormValue("customerId", "");
-            setPaymentFormValue("deliveryAddress", "");
-          }
-          toast.success("Cliente eliminado correctamente.");
-          return true;
-        }}
-      />,
+      title: "",
+      maxWidth: "lg",
+      fullWidth: true,
+      hideCancelButton: true,
+      content: (
+        <CustomerDialogContent
+          onSelectClient={(client) => {
+            selectClient(client);
+            closeDialog();
+          }}
+          onCreateClient={async (data) => {
+            const result = await addClient(data);
+            if (!result.ok || !result.client) {
+              toast.error(result.error ?? "No se pudo crear el cliente.");
+              return false;
+            }
+            selectClient(result.client);
+            closeDialog();
+            toast.success("Cliente creado correctamente.");
+            return true;
+          }}
+          onUpdateClient={async (client, data) => {
+            const result = await updateClient(client.id, data);
+            if (!result.ok) {
+              toast.error(result.error ?? "No se pudo actualizar el cliente.");
+              return false;
+            }
+            const updated = useClientsStore
+              .getState()
+              .clients.find((item) => item.id === client.id);
+            if (updated) selectClient(updated);
+            closeDialog();
+            toast.success("Cliente actualizado correctamente.");
+            return true;
+          }}
+          onDeleteClient={async (client) => {
+            const deleted = await deleteClient(client.id);
+            if (!deleted) {
+              toast.error(
+                "No se pudo eliminar el cliente. Es posible que tenga ventas relacionadas.",
+              );
+              return false;
+            }
+            if (getPaymentFormValues("clienteId") === client.id) {
+              setPaymentFormValue("clienteId", null);
+              setPaymentFormValue("customerName", "");
+              setPaymentFormValue("customerId", "");
+              setPaymentFormValue("deliveryAddress", "");
+            }
+            toast.success("Cliente eliminado correctamente.");
+            return true;
+          }}
+        />
+      ),
     });
   };
 
   const ticketForViewedSale = useMemo<TicketDocumentProps | null>(() => {
     if (!isReadOnly || !viewReceipt || !viewNoteId) return null;
-    return buildSavedSaleTicket(viewReceipt, viewItems, toPositiveInt(viewNoteId), user, tasaIgv);
+    return buildSavedSaleTicket(
+      viewReceipt,
+      viewItems,
+      toPositiveInt(viewNoteId),
+      user,
+      tasaIgv,
+    );
   }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, tasaIgv]);
 
   const handleViewedPdfAction = async (action: "print" | "download") => {
     if (!ticketForViewedSale || generatingViewedPdf) return;
     setGeneratingViewedPdf(true);
     try {
-      const { generateSaleNotePdf } = await import("@/app/pos/pages/generateSaleNotePdf");
+      const { generateSaleNotePdf } =
+        await import("@/app/pos/pages/generateSaleNotePdf");
       const blob = await generateSaleNotePdf(ticketForViewedSale);
       if (action === "download") {
         const url = URL.createObjectURL(blob);
@@ -1864,7 +2397,11 @@ const POSPage = () => {
         toast.success("Comprobante enviado a la impresora por el agente.");
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo procesar el PDF de la venta.");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo procesar el PDF de la venta.",
+      );
     } finally {
       setGeneratingViewedPdf(false);
     }
@@ -1898,234 +2435,593 @@ const POSPage = () => {
 
   return (
     <div className="min-w-0 space-y-3">
-    {!isReadOnly && !realtimeConnected && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Tiempo real desconectado. Se intentará reconectar y se consultarán las mesas periódicamente.</p>}
-    {!isReadOnly && selectedMesaOrderId && mesaNeedsRefresh && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      <span>El pedido seleccionado pudo cambiar. Actualízalo antes de cobrar; los productos cargados se conservan hasta entonces.</span>
-      <button type="button" disabled={loadingMesaOrder || savingSale || !mesasReadyToCharge.some((mesa) => String(mesa.idOrden) === selectedMesaOrderId)} onClick={() => {
-        const mesa = mesasReadyToCharge.find((item) => String(item.idOrden) === selectedMesaOrderId);
-        if (mesa) void openMesaForPayment(mesa);
-      }} className="rounded-md border border-amber-500 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50">Actualizar pedido</button>
-      {!mesasReadyToCharge.some((mesa) => String(mesa.idOrden) === selectedMesaOrderId) && <span>La mesa ya no figura en la lista; selecciona otra o Para llevar.</span>}
-    </div>}
-    {isReadOnly && (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <BackArrowButton fallbackTo="/sales/order_notes" title="Volver a notas" ariaLabel="Volver a notas" className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" />
-          <div role="tablist" aria-label="Vista de la nota" className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-            <button type="button" role="tab" aria-selected={viewTab === "detail"} onClick={() => setViewTab("detail")} className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "detail" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Detalle</button>
-            <button type="button" role="tab" aria-selected={viewTab === "pdf"} onClick={() => setViewTab("pdf")} className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "pdf" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}>PDF</button>
-          </div>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && ["XML", "CDR"].map((tipo) => <button key={tipo} type="button" onClick={() => void downloadCpeFile(`/Nota/${viewNoteId}/archivos/${tipo}`, `${tipo}-${viewNoteId}.xml`).catch(() => toast.error(`El ${tipo} todavía no está disponible.`))} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">{tipo}</button>)}
-          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && <button type="button" className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800" onClick={() => void (async () => { const result = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${viewNoteId}/archivos/reintentar`), method: "POST" }); if (isRecord(result) && result.ok === true) toast.success(Number(result.archivos) ? "Archivos enviados a Cloudinary." : "No hay archivos pendientes de subir."); else toast.error("No se pudieron subir los archivos pendientes."); })()}>Reintentar archivos</button>}
-          {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && (
-            <button type="button" onClick={() => void handleSendInvoice()} disabled={sendingInvoice || invoiceOutcomeUnknown || ["ENVIADO", "POR VERIFICAR"].includes(normalizeText(viewReceipt?.estadoSunat).toUpperCase())} title={normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "POR VERIFICAR" ? "El resultado anterior no está confirmado; verifica antes de reenviar" : undefined} className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{sendingInvoice ? "Enviando…" : normalizeText(viewReceipt?.estadoSunat).toUpperCase() === "POR VERIFICAR" ? "Envío por verificar" : "Enviar factura a SUNAT"}</button>
+      {!isReadOnly && selectedMesaOrderId && mesaNeedsRefresh && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          <span>
+            El pedido seleccionado pudo cambiar. Actualízalo antes de cobrar;
+            los productos cargados se conservan hasta entonces.
+          </span>
+          <button
+            type="button"
+            disabled={
+              loadingMesaOrder ||
+              savingSale ||
+              !mesasReadyToCharge.some(
+                (mesa) => String(mesa.idOrden) === selectedMesaOrderId,
+              )
+            }
+            onClick={() => {
+              const mesa = mesasReadyToCharge.find(
+                (item) => String(item.idOrden) === selectedMesaOrderId,
+              );
+              if (mesa) void openMesaForPayment(mesa);
+            }}
+            className="rounded-md border border-amber-500 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Actualizar pedido
+          </button>
+          {!mesasReadyToCharge.some(
+            (mesa) => String(mesa.idOrden) === selectedMesaOrderId,
+          ) && (
+            <span>
+              La mesa ya no figura en la lista; selecciona otra o Para llevar.
+            </span>
           )}
-          <button type="button" disabled title="La anulación de esta vista aún no está disponible" className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" />Anular</button>
-          <button type="button" onClick={() => navigate("/sales/pos")} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Plus className="h-4 w-4" />Nuevo</button>
-          <button type="button" onClick={() => void handleViewedPdfAction("print")} disabled={!ticketForViewedSale || generatingViewedPdf || (normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && normalizeText(viewReceipt?.estadoSunat).toUpperCase() !== "ENVIADO")} title={normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" && normalizeText(viewReceipt?.estadoSunat).toUpperCase() !== "ENVIADO" ? "Envía la factura a SUNAT antes de imprimir" : undefined} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Printer className="h-4 w-4" />Imprimir</button>
-          <button type="button" onClick={() => void handleViewedPdfAction("download")} disabled={!ticketForViewedSale || generatingViewedPdf} className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"><FileDown className="h-4 w-4" />Descargar</button>
         </div>
-      </div>
-    )}
-    {loadingView && <p role="status" className="text-sm text-slate-600">Cargando venta…</p>}
-    {viewError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{viewError}</p>}
-    {isReadOnly && viewTab === "pdf" && !loadingView && !viewError && (ticketForViewedSale ? (
-      <Suspense fallback={<p role="status" className="text-sm text-slate-600">Cargando visor PDF...</p>}><SaleNotePdfPanel ticket={ticketForViewedSale} /></Suspense>
-    ) : <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">No se puede generar la copia: verifica que la venta tenga productos, fecha y tipo de documento válidos, y pertenezca a la empresa de la sesión.</p>)}
-    {(!isReadOnly || viewTab === "detail") && <fieldset disabled={savingSale || isReadOnly || loadingView} className="min-w-0 space-y-6">
-      <section className="space-y-4">
-        {!isReadOnly && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            onClick={() => void handleNewSale()}
-            disabled={loadingMesaOrder || savingSale || saleOutcomeUnknown}
-          >
-            <RotateCcw className="h-4 w-4" />
-            Nuevo
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-            onClick={() => void confirmSale()}
-            disabled={!items.length || loadingMesaOrder || savingSale || saleOutcomeUnknown || (Boolean(selectedMesaOrderId) && mesaNeedsRefresh)}
-          >
-            <ShoppingCart className="h-4 w-4" />
-            {savingSale ? "Guardando…" : loadingMesaOrder ? "Cargando pedido…" : "Confirmar"}
-          </button>
-        </div>
-        )}
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
-          <div ref={productsPanelRef} onKeyDown={handleProductsKeyDown} className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
-            {!isReadOnly && <div className="flex flex-wrap items-center gap-2">
-              <SearchInput
-                ref={productSearchRef}
-                autoFocus
-                aria-label="Buscar producto por código o nombre"
-                placeholder="Buscar por código o nombre"
-                className="w-full sm:w-auto sm:min-w-48 sm:flex-1"
-                value={productSearch}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setProductSearch(value);
-                  setShowCatalog(Boolean(value.trim()));
-                }}
-                onKeyDown={handleProductSearchKeyDown}
-                onClear={showCart}
-              />
-              <select
-                aria-label="Mesa para cobrar"
-                value={selectedMesaOrderId}
-                onChange={(event) => handleMesaOrderSelect(event.target.value)}
-                disabled={loadingMesasReadyToCharge || loadingMesaOrder}
-                className="h-11 min-w-0 max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 disabled:bg-slate-100 sm:flex-none"
-              >
-                <option value="">
-                  {loadingMesasReadyToCharge ? "Cargando mesas..." : "Para llevar"}
-                </option>
-                {selectedMesaOrderId && !mesaSelectOptions.some((option) => option.value === selectedMesaOrderId) && <option value={selectedMesaOrderId}>Pedido seleccionado — actualizar</option>}
-                {mesaSelectOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+      )}
+      {isReadOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <BackArrowButton
+              fallbackTo="/sales/order_notes"
+              title="Volver a notas"
+              ariaLabel="Volver a notas"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            />
+            <div
+              role="tablist"
+              aria-label="Vista de la nota"
+              className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
+            >
               <button
                 type="button"
-                onClick={() => {
-                  if (showCatalog) {
-                    showCart();
-                  } else {
-                    setShowCatalog(true);
-                    productSearchRef.current?.focus({ preventScroll: true });
-                  }
-                }}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                role="tab"
+                aria-selected={viewTab === "detail"}
+                onClick={() => setViewTab("detail")}
+                className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "detail" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
               >
-                {showCatalog ? <ShoppingCart className="h-4 w-4" /> : <PackageSearch className="h-4 w-4" />}
-                {showCatalog ? "Carrito" : "Productos"}
+                Detalle
               </button>
-            </div>}
-            {showCatalog ? (
-              <SaleProductCatalog
-                products={catalogProducts}
-                search={productSearch}
-                loading={loadingProducts}
-                disabled={isTableOrderCartLocked}
-              />
-            ) : (
-              <section aria-label="Detalle de la venta" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                <div className="max-h-[46vh] overflow-auto lg:h-[max(16rem,calc(100dvh-var(--app-shell-header-h)-14.5rem))] lg:max-h-none">
-                  <table className="w-full min-w-[500px] border-collapse text-sm">
-                    <thead className="sticky top-0 bg-white text-xs uppercase tracking-wide text-slate-400">
-                      <tr>
-                        <th className="border-b border-slate-100 px-4 py-2 text-left font-medium">Descripción</th>
-                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Cantidad</th>
-                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Precio</th>
-                        <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">Importe</th>
-                        <th className="border-b border-slate-100 px-4 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.length === 0 ? (
-                        <tr><td colSpan={5} className="px-5 py-14 text-center text-sm text-slate-400">Agrega productos para la venta.</td></tr>
-                      ) : items.map((item) => {
-                        const key = getCartItemKey(item);
-                        return (
-                          <tr key={key} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                            <td className="px-4 py-2 text-slate-600">{item.nombre}</td>
-                            <td className="px-4 py-2 text-right">
-                              <PosQuantityInput label={`Cantidad de ${item.nombre}`} quantity={item.cantidad} group="pos-cart-quantity" disabled={isTableOrderCartLocked} onQuantityChange={(value) => updateQuantity(key, value)} />
-                            </td>
-                            <td className="px-4 py-2 text-right">
-                              <PosPriceInput item={item} disabled={isReadOnly || loadingMesaOrder || (Boolean(selectedMesaOrderId) && item.precioMinimo === undefined)} onPriceChange={(price) => updatePrice(key, price)} />
-                            </td>
-                            <td className="px-4 py-2 text-right font-semibold text-slate-800">{formatMoney(Number(item.precio ?? 0) * Number(item.cantidad ?? 0))}</td>
-                            <td className="px-4 py-2 text-right">
-                              {!isReadOnly && (
-                              <button type="button" onClick={() => handleRemoveCartItem(key)} disabled={isTableOrderCartLocked} aria-label={`Quitar ${item.nombre}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-100 text-red-500 hover:bg-red-50 disabled:opacity-40">
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 py-2">
-                  <div aria-label="Resumen del pago" className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-[27rem]">
-                    <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
-                      <div className="text-xs font-semibold uppercase text-slate-500">Efectivo</div>
-                      <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">{formatMoney(Number(paymentCash) || 0)}</div>
-                    </div>
-                    <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
-                      <div className="text-xs font-semibold uppercase text-slate-500">Depósito</div>
-                      <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">{formatMoney(Number(paymentDeposit) || 0)}</div>
-                    </div>
-                    <div className="min-w-0 px-3 py-2 text-right sm:px-4">
-                      <div className="text-xs font-semibold uppercase text-slate-500">Total</div>
-                      <div className="break-words text-lg font-semibold tabular-nums text-slate-900 sm:text-xl">{formatMoney(totalAPagar)}</div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewTab === "pdf"}
+                onClick={() => setViewTab("pdf")}
+                className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "pdf" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+              >
+                PDF
+              </button>
+            </div>
           </div>
-
-          <aside ref={paymentPanelRef} tabIndex={-1} aria-label="Pago" className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4">
-              <div className="px-4 py-3">
-                <HookForm
-                  methods={paymentFormMethods}
-                  onSubmit={() => undefined}
-                  preventSubmitOnEnter
-                  className="space-y-2 [&_.MuiOutlinedInput-root]:h-10"
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" &&
+              ["XML", "CDR"].map((tipo) => (
+                <button
+                  key={tipo}
+                  type="button"
+                  onClick={() =>
+                    void downloadCpeFile(
+                      `/Nota/${viewNoteId}/archivos/${tipo}`,
+                      `${tipo}-${viewNoteId}.xml`,
+                    ).catch(() =>
+                      toast.error(`El ${tipo} todavía no está disponible.`),
+                    )
+                  }
+                  className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
                 >
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Documento</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <HookFormSelect
-                      name="docTypeCode"
-                      label="Documento"
-                      disabled={isReadOnly}
-                      options={[
-                        { value: "101", label: "PROFORMA V" },
-                        { value: "03", label: "BOLETA" },
-                        { value: "01", label: "FACTURA" },
-                      ]}
+                  {tipo}
+                </button>
+              ))}
+            {normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
+              "FACTURA" && (
+              <button
+                type="button"
+                className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800"
+                onClick={() =>
+                  void (async () => {
+                    const result = await apiRequest<unknown>({
+                      url: buildApiUrl(
+                        `/Nota/${viewNoteId}/archivos/reintentar`,
+                      ),
+                      method: "POST",
+                    });
+                    if (isRecord(result) && result.ok === true)
+                      toast.success(
+                        Number(result.archivos)
+                          ? "Archivos enviados a Cloudinary."
+                          : "No hay archivos pendientes de subir.",
+                      );
+                    else
+                      toast.error(
+                        "No se pudieron subir los archivos pendientes.",
+                      );
+                  })()
+                }
+              >
+                Reintentar archivos
+              </button>
+            )}
+            {normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
+              "FACTURA" && (
+              <button
+                type="button"
+                onClick={() => void handleSendInvoice()}
+                disabled={
+                  sendingInvoice ||
+                  invoiceOutcomeUnknown ||
+                  ["ENVIADO", "POR VERIFICAR"].includes(
+                    normalizeText(viewReceipt?.estadoSunat).toUpperCase(),
+                  )
+                }
+                title={
+                  normalizeText(viewReceipt?.estadoSunat).toUpperCase() ===
+                  "POR VERIFICAR"
+                    ? "El resultado anterior no está confirmado; verifica antes de reenviar"
+                    : undefined
+                }
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {sendingInvoice
+                  ? "Enviando…"
+                  : normalizeText(viewReceipt?.estadoSunat).toUpperCase() ===
+                      "POR VERIFICAR"
+                    ? "Envío por verificar"
+                    : "Enviar factura a SUNAT"}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled
+              title="La anulación de esta vista aún no está disponible"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              Anular
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/sales/pos")}
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleViewedPdfAction("print")}
+              disabled={
+                !ticketForViewedSale ||
+                generatingViewedPdf ||
+                (normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
+                  "FACTURA" &&
+                  normalizeText(viewReceipt?.estadoSunat).toUpperCase() !==
+                    "ENVIADO")
+              }
+              title={
+                normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
+                  "FACTURA" &&
+                normalizeText(viewReceipt?.estadoSunat).toUpperCase() !==
+                  "ENVIADO"
+                  ? "Envía la factura a SUNAT antes de imprimir"
+                  : undefined
+              }
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimir
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleViewedPdfAction("download")}
+              disabled={!ticketForViewedSale || generatingViewedPdf}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <FileDown className="h-4 w-4" />
+              Descargar
+            </button>
+          </div>
+        </div>
+      )}
+      {loadingView && (
+        <p role="status" className="text-sm text-slate-600">
+          Cargando venta…
+        </p>
+      )}
+      {viewError && (
+        <p
+          role="alert"
+          className="rounded-md bg-red-50 p-3 text-sm text-red-700"
+        >
+          {viewError}
+        </p>
+      )}
+      {isReadOnly &&
+        viewTab === "pdf" &&
+        !loadingView &&
+        !viewError &&
+        (ticketForViewedSale ? (
+          <Suspense
+            fallback={
+              <p role="status" className="text-sm text-slate-600">
+                Cargando visor PDF...
+              </p>
+            }
+          >
+            <SaleNotePdfPanel ticket={ticketForViewedSale} />
+          </Suspense>
+        ) : (
+          <p
+            role="alert"
+            className="rounded-md bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            No se puede generar la copia: verifica que la venta tenga productos,
+            fecha y tipo de documento válidos, y pertenezca a la empresa de la
+            sesión.
+          </p>
+        ))}
+      {(!isReadOnly || viewTab === "detail") && (
+        <fieldset
+          disabled={savingSale || isReadOnly || loadingView}
+          className="min-w-0 space-y-6"
+        >
+          <section className="space-y-4">
+            {!isReadOnly && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  onClick={() => void handleNewSale()}
+                  disabled={
+                    loadingMesaOrder || savingSale || saleOutcomeUnknown
+                  }
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Nuevo
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  onClick={() => void confirmSale()}
+                  disabled={
+                    !items.length ||
+                    loadingMesaOrder ||
+                    savingSale ||
+                    saleOutcomeUnknown ||
+                    (Boolean(selectedMesaOrderId) && mesaNeedsRefresh)
+                  }
+                >
+                  <ShoppingCart className="h-4 w-4" />
+                  {savingSale
+                    ? "Guardando…"
+                    : loadingMesaOrder
+                      ? "Cargando pedido…"
+                      : "Confirmar"}
+                </button>
+              </div>
+            )}
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
+              <div
+                ref={productsPanelRef}
+                onKeyDown={handleProductsKeyDown}
+                className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
+              >
+                {!isReadOnly && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SearchInput
+                      ref={productSearchRef}
+                      autoFocus
+                      aria-label="Buscar producto por código o nombre"
+                      placeholder="Buscar por código o nombre"
+                      className="w-full sm:w-auto sm:min-w-48 sm:flex-1"
+                      value={productSearch}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setProductSearch(value);
+                        setShowCatalog(Boolean(value.trim()));
+                      }}
+                      onKeyDown={handleProductSearchKeyDown}
+                      onClear={showCart}
                     />
-                    <HookFormInput name="correlativeDisplay" label="Correlativo" placeholder="Se asigna al confirmar" disabled />
+                    <select
+                      aria-label="Mesa para cobrar"
+                      value={selectedMesaOrderId}
+                      onChange={(event) =>
+                        handleMesaOrderSelect(event.target.value)
+                      }
+                      disabled={loadingMesasReadyToCharge || loadingMesaOrder}
+                      className="h-11 min-w-0 max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 disabled:bg-slate-100 sm:flex-none"
+                    >
+                      <option value="">
+                        {loadingMesasReadyToCharge
+                          ? "Cargando mesas..."
+                          : "Para llevar"}
+                      </option>
+                      {selectedMesaOrderId &&
+                        !mesaSelectOptions.some(
+                          (option) => option.value === selectedMesaOrderId,
+                        ) && (
+                          <option value={selectedMesaOrderId}>
+                            Pedido seleccionado — actualizar
+                          </option>
+                        )}
+                      {mesaSelectOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (showCatalog) {
+                          showCart();
+                        } else {
+                          setShowCatalog(true);
+                          productSearchRef.current?.focus({
+                            preventScroll: true,
+                          });
+                        }
+                      }}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {showCatalog ? (
+                        <ShoppingCart className="h-4 w-4" />
+                      ) : (
+                        <PackageSearch className="h-4 w-4" />
+                      )}
+                      {showCatalog ? "Carrito" : "Productos"}
+                    </button>
                   </div>
-                  <div className="h-px bg-slate-100" />
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Pago</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <HookFormSelect
-                      name="paymentMethod"
-                      label="Forma pago"
-                      disabled={isReadOnly}
-                      onChange={() => setPaymentFormValue("paymentDeposit", "")}
-                      options={[
-                        { value: "(SELECCIONE)", label: "(SELECCIONE)" },
-                        { value: "EFECTIVO", label: "EFECTIVO" },
-                        { value: "DEPOSITO", label: "DEPOSITO" },
-                        { value: "TARJETA", label: "TARJETA" },
-                        { value: "YAPE", label: "YAPE" },
-                        { value: "EFECTIVO/DEPOSITO", label: "EFECTIVO/DEPOSITO" },
-                        { value: "TARJETA/EFECTIVO", label: "TARJETA/EFECTIVO" },
-                        { value: "YAPE/EFECTIVO", label: "YAPE/EFECTIVO" },
-                        { value: "YAPE/DEPOSITO", label: "YAPE/DEPOSITO" },
-                        { value: "TARJETA/DEPOSITO", label: "TARJETA/DEPOSITO" },
-                        ...(!["(SELECCIONE)", "EFECTIVO", "DEPOSITO", "TARJETA", "YAPE", "EFECTIVO/DEPOSITO", "TARJETA/EFECTIVO", "YAPE/EFECTIVO", "YAPE/DEPOSITO", "TARJETA/DEPOSITO"].includes(paymentMethod)
-                          ? [{ value: paymentMethod, label: paymentMethod }]
-                          : []),
-                      ]}
-                    />
-                      <HookFormInput name="issueDate" label="Fecha de emisión" type="date" disabled />
+                )}
+                {showCatalog ? (
+                  <SaleProductCatalog
+                    products={catalogProducts}
+                    search={productSearch}
+                    loading={loadingProducts}
+                    disabled={isTableOrderCartLocked}
+                  />
+                ) : (
+                  <section
+                    aria-label="Detalle de la venta"
+                    className="overflow-hidden rounded-lg border border-slate-200 bg-white"
+                  >
+                    <div className="max-h-[46vh] overflow-auto lg:h-[max(16rem,calc(100dvh-var(--app-shell-header-h)-14.5rem))] lg:max-h-none">
+                      <table className="w-full min-w-[500px] border-collapse text-sm">
+                        <thead className="sticky top-0 bg-white text-xs uppercase tracking-wide text-slate-400">
+                          <tr>
+                            <th className="border-b border-slate-100 px-4 py-2 text-left font-medium">
+                              Descripción
+                            </th>
+                            <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">
+                              Cantidad
+                            </th>
+                            <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">
+                              Precio
+                            </th>
+                            <th className="border-b border-slate-100 px-4 py-2 text-right font-medium">
+                              Importe
+                            </th>
+                            <th className="border-b border-slate-100 px-4 py-2" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {items.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="px-5 py-14 text-center text-sm text-slate-400"
+                              >
+                                Agrega productos para la venta.
+                              </td>
+                            </tr>
+                          ) : (
+                            items.map((item) => {
+                              const key = getCartItemKey(item);
+                              return (
+                                <tr
+                                  key={key}
+                                  className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60"
+                                >
+                                  <td className="px-4 py-2 text-slate-600">
+                                    {item.nombre}
+                                  </td>
+                                  <td className="px-4 py-2 text-right">
+                                    <PosQuantityInput
+                                      label={`Cantidad de ${item.nombre}`}
+                                      quantity={item.cantidad}
+                                      group="pos-cart-quantity"
+                                      disabled={isTableOrderCartLocked}
+                                      onQuantityChange={(value) =>
+                                        updateQuantity(key, value)
+                                      }
+                                    />
+                                  </td>
+                                  <td className="px-4 py-2 text-right">
+                                    <PosPriceInput
+                                      item={item}
+                                      disabled={
+                                        isReadOnly ||
+                                        loadingMesaOrder ||
+                                        (Boolean(selectedMesaOrderId) &&
+                                          item.precioMinimo === undefined)
+                                      }
+                                      onPriceChange={(price) =>
+                                        updatePrice(key, price)
+                                      }
+                                    />
+                                  </td>
+                                  <td className="px-4 py-2 text-right font-semibold text-slate-800">
+                                    {formatMoney(
+                                      Number(item.precio ?? 0) *
+                                        Number(item.cantidad ?? 0),
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2 text-right">
+                                    {!isReadOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleRemoveCartItem(key)
+                                        }
+                                        disabled={isTableOrderCartLocked}
+                                        aria-label={`Quitar ${item.nombre}`}
+                                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-100 text-red-500 hover:bg-red-50 disabled:opacity-40"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 py-2">
+                      <div
+                        aria-label="Resumen del pago"
+                        className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-[27rem]"
+                      >
+                        <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
+                          <div className="text-xs font-semibold uppercase text-slate-500">
+                            Efectivo
+                          </div>
+                          <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">
+                            {formatMoney(Number(paymentCash) || 0)}
+                          </div>
+                        </div>
+                        <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
+                          <div className="text-xs font-semibold uppercase text-slate-500">
+                            Depósito
+                          </div>
+                          <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">
+                            {formatMoney(Number(paymentDeposit) || 0)}
+                          </div>
+                        </div>
+                        <div className="min-w-0 px-3 py-2 text-right sm:px-4">
+                          <div className="text-xs font-semibold uppercase text-slate-500">
+                            Total
+                          </div>
+                          <div className="break-words text-lg font-semibold tabular-nums text-slate-900 sm:text-xl">
+                            {formatMoney(totalAPagar)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                )}
+              </div>
+
+              <aside
+                ref={paymentPanelRef}
+                tabIndex={-1}
+                aria-label="Pago"
+                className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4"
+              >
+                <div className="px-4 py-3">
+                  <HookForm
+                    methods={paymentFormMethods}
+                    onSubmit={() => undefined}
+                    preventSubmitOnEnter
+                    className="space-y-2 [&_.MuiOutlinedInput-root]:h-10"
+                  >
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Documento
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <HookFormSelect
+                        name="docTypeCode"
+                        label="Documento"
+                        disabled={isReadOnly}
+                        options={[
+                          { value: "101", label: "PROFORMA V" },
+                          { value: "03", label: "BOLETA" },
+                          { value: "01", label: "FACTURA" },
+                        ]}
+                      />
+                      <HookFormInput
+                        name="correlativeDisplay"
+                        label="Correlativo"
+                        placeholder="Se asigna al confirmar"
+                        disabled
+                      />
+                    </div>
+                    <div className="h-px bg-slate-100" />
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Pago
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <HookFormSelect
+                        name="paymentMethod"
+                        label="Forma pago"
+                        disabled={isReadOnly}
+                        onChange={() =>
+                          setPaymentFormValue("paymentDeposit", "")
+                        }
+                        options={[
+                          { value: "(SELECCIONE)", label: "(SELECCIONE)" },
+                          { value: "EFECTIVO", label: "EFECTIVO" },
+                          { value: "DEPOSITO", label: "DEPOSITO" },
+                          { value: "TARJETA", label: "TARJETA" },
+                          { value: "YAPE", label: "YAPE" },
+                          {
+                            value: "EFECTIVO/DEPOSITO",
+                            label: "EFECTIVO/DEPOSITO",
+                          },
+                          {
+                            value: "TARJETA/EFECTIVO",
+                            label: "TARJETA/EFECTIVO",
+                          },
+                          { value: "YAPE/EFECTIVO", label: "YAPE/EFECTIVO" },
+                          { value: "YAPE/DEPOSITO", label: "YAPE/DEPOSITO" },
+                          {
+                            value: "TARJETA/DEPOSITO",
+                            label: "TARJETA/DEPOSITO",
+                          },
+                          ...(![
+                            "(SELECCIONE)",
+                            "EFECTIVO",
+                            "DEPOSITO",
+                            "TARJETA",
+                            "YAPE",
+                            "EFECTIVO/DEPOSITO",
+                            "TARJETA/EFECTIVO",
+                            "YAPE/EFECTIVO",
+                            "YAPE/DEPOSITO",
+                            "TARJETA/DEPOSITO",
+                          ].includes(paymentMethod)
+                            ? [{ value: paymentMethod, label: paymentMethod }]
+                            : []),
+                        ]}
+                      />
+                      <HookFormInput
+                        name="issueDate"
+                        label="Fecha de emisión"
+                        type="date"
+                        disabled
+                      />
                       <HookFormSelect
                         name="bankEntity"
                         label="Entidad"
-                        disabled={isReadOnly || !requiresBankSelection || Boolean(automaticBank)}
+                        disabled={
+                          isReadOnly ||
+                          !requiresBankSelection ||
+                          Boolean(automaticBank)
+                        }
                         options={[
                           { value: "-", label: "-" },
                           { value: "(SELECCIONE)", label: "(SELECCIONE)" },
@@ -2133,7 +3029,9 @@ const POSPage = () => {
                           { value: "INTERBANK", label: "INTERBANK" },
                           { value: "SCOTIABANK", label: "SCOTIABANK" },
                           { value: "BBVA", label: "BBVA" },
-                          ...(isReadOnly && bankEntity === "CONTINENTAL" ? [{ value: "CONTINENTAL", label: "CONTINENTAL" }] : []),
+                          ...(isReadOnly && bankEntity === "CONTINENTAL"
+                            ? [{ value: "CONTINENTAL", label: "CONTINENTAL" }]
+                            : []),
                         ]}
                       />
                       <HookFormInput
@@ -2142,66 +3040,139 @@ const POSPage = () => {
                         placeholder="Número"
                         disabled={isReadOnly || !requiresOperationNumber}
                       />
-                      <HookFormInput name="paymentDeposit" label="Depósito" type="number" inputMode="decimal" min={0} step="0.01" disabled={isReadOnly || !isMixedCashPayment} />
-                      <HookFormInput name="paymentCash" label="Efectivo" disabled />
+                      <HookFormInput
+                        name="paymentDeposit"
+                        label="Depósito"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.01"
+                        disabled={isReadOnly || !isMixedCashPayment}
+                      />
+                      <HookFormInput
+                        name="paymentCash"
+                        label="Efectivo"
+                        disabled
+                      />
                     </div>
-                  <div className="h-px bg-slate-100" />
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cliente</p>
-                  <div className="grid grid-cols-2 items-end gap-2">
-                    {docTypeCode !== "01" ? <HookFormInput name="customerId" label="DNI" disabled /> :
+                    <div className="h-px bg-slate-100" />
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Cliente
+                    </p>
+                    <div className="grid grid-cols-2 items-end gap-2">
+                      {docTypeCode !== "01" ? (
+                        <HookFormInput name="customerId" label="DNI" disabled />
+                      ) : (
+                        <HookFormAutocomplete
+                          name="customerId"
+                          disabled={isReadOnly}
+                          className="!mt-1"
+                          label="RUC"
+                          placeholder="RUC"
+                          options={facturaRucOptions}
+                          syncInputToValue
+                          onOptionSelected={(option) =>
+                            handleCustomerOptionSelected(
+                              option as CustomerOption | null,
+                            )
+                          }
+                          onInputBlur={({ inputValue }) => {
+                            const ruc = normalizeText(inputValue);
+                            if (!ruc) return;
+                            const matches = clients.filter(
+                              (client) => normalizeText(client.ruc) === ruc,
+                            );
+                            if (matches.length === 1)
+                              handleCustomerOptionSelected({
+                                value: ruc,
+                                label: ruc,
+                                id: matches[0].id,
+                              });
+                            else if (matches.length === 0) {
+                              toast.error(
+                                "El RUC no está registrado. Agrega o selecciona un cliente.",
+                              );
+                              setPaymentFormValue("customerId", "", {
+                                shouldDirty: true,
+                              });
+                              setPaymentFormValue("clienteId", null, {
+                                shouldDirty: true,
+                              });
+                              setPaymentFormValue("customerName", "", {
+                                shouldDirty: true,
+                              });
+                              setPaymentFormValue("deliveryAddress", "", {
+                                shouldDirty: true,
+                              });
+                            } else
+                              toast.error(
+                                "Hay más de un cliente con ese RUC. Selecciona el cliente por nombre.",
+                              );
+                          }}
+                        />
+                      )}
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                          onClick={handleOpenCreateClientModal}
+                        >
+                          <UserPlus className="h-4 w-4" />
+                          Agregar
+                        </button>
+                      )}
+                    </div>
                     <HookFormAutocomplete
-                      name="customerId"
+                      name="customerName"
                       disabled={isReadOnly}
                       className="!mt-1"
-                      label="RUC"
-                      placeholder="RUC"
-                      options={facturaRucOptions}
+                      label="Cliente"
+                      placeholder="Seleccionar cliente"
+                      options={
+                        docTypeCode === "01"
+                          ? facturaClientOptions
+                          : clientOptions
+                      }
                       syncInputToValue
-                      onOptionSelected={(option) => handleCustomerOptionSelected(option as CustomerOption | null)}
-                      onInputBlur={({inputValue}) => {
-                        const ruc = normalizeText(inputValue);
-                        if (!ruc) return;
-                        const matches = clients.filter((client) => normalizeText(client.ruc) === ruc);
-                        if (matches.length === 1) handleCustomerOptionSelected({ value: ruc, label: ruc, id: matches[0].id });
-                        else if (matches.length === 0) {
-                          toast.error("El RUC no está registrado. Agrega o selecciona un cliente.");
-                          setPaymentFormValue("customerId", "", { shouldDirty: true });
-                          setPaymentFormValue("clienteId", null, { shouldDirty: true });
-                          setPaymentFormValue("customerName", "", { shouldDirty: true });
-                          setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
-                        } else toast.error("Hay más de un cliente con ese RUC. Selecciona el cliente por nombre.");
-                      }}
-                    />}
-                  {!isReadOnly && <button
-                    type="button"
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
-                    onClick={handleOpenCreateClientModal}
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    Agregar
-                  </button>}
-                  </div>
-                  <HookFormAutocomplete
-                    name="customerName"
-                    disabled={isReadOnly}
-                    className="!mt-1"
-                    label="Cliente"
-                    placeholder="Seleccionar cliente"
-                    options={docTypeCode === "01" ? facturaClientOptions : clientOptions}
-                    syncInputToValue
-                    filterOptions={(_, state) => searchSaleClients(clientSearchIndex, docTypeCode === "01" ? "invoiceName" : "name", state.inputValue).map(({client}) => ({ value: client.nombreRazon, label: client.nombreRazon, dni: client.dni, ruc: client.ruc, id: client.id }))}
-                    onInputBlur={ensureExistingCustomerByName}
-                    onOptionSelected={(option) => handleCustomerOptionSelected(option as CustomerOption | null)}
-                  />
-                  <HookFormInput name="customerPhone" label="Teléfono" type="tel" disabled />
-                  <HookFormInput name="deliveryAddress" label="Dirección de despacho" placeholder="Dirección para delivery" disabled={isReadOnly} />
-                </HookForm>
-
-              </div>
-          </aside>
-        </div>
-      </section>
-    </fieldset>}
+                      filterOptions={(_, state) =>
+                        searchSaleClients(
+                          clientSearchIndex,
+                          docTypeCode === "01" ? "invoiceName" : "name",
+                          state.inputValue,
+                        ).map(({ client }) => ({
+                          value: client.nombreRazon,
+                          label: client.nombreRazon,
+                          dni: client.dni,
+                          ruc: client.ruc,
+                          id: client.id,
+                        }))
+                      }
+                      onInputBlur={ensureExistingCustomerByName}
+                      onOptionSelected={(option) =>
+                        handleCustomerOptionSelected(
+                          option as CustomerOption | null,
+                        )
+                      }
+                    />
+                    <HookFormInput
+                      name="customerPhone"
+                      label="Teléfono"
+                      type="tel"
+                      disabled
+                    />
+                    <HookFormInput
+                      name="deliveryAddress"
+                      label="Dirección de despacho"
+                      placeholder="Dirección para delivery"
+                      disabled={isReadOnly}
+                    />
+                  </HookForm>
+                </div>
+              </aside>
+            </div>
+          </section>
+        </fieldset>
+      )}
     </div>
   );
 };

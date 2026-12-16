@@ -1,7 +1,22 @@
 import { printWithAgent } from "@/shared/helpers/printWithAgent";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  TextField,
+} from "@mui/material";
 import {
   Armchair,
   Minus,
@@ -16,7 +31,10 @@ import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
 import { useDialogStore } from "@/app/store/dialog.store";
-import { MESAS_CHANGED_EVENT, type MesasEvent } from "@/app/tables/realtime/mesasEvents";
+import {
+  MESAS_CHANGED_EVENT,
+  type MesasEvent,
+} from "@/app/tables/realtime/mesasEvents";
 import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
 import { useTablesStore } from "@/app/tables/store/tables.store";
 import type {
@@ -726,7 +744,6 @@ const resolveSessionUsername = () => {
   }
 };
 
-
 const normalizeRawCatalogPayload = (payload: unknown, depth = 0): string => {
   if (depth > 3) return "";
   if (typeof payload === "string") return payload.trim();
@@ -830,7 +847,10 @@ const parseMenuCatalog = (payload: unknown): MenuCatalogItem[] => {
           category,
           name,
           price: Math.max(0, toDecimal(product?.productoVenta)),
-          cost: product?.productoCosto == null ? undefined : toDecimal(product.productoCosto),
+          cost:
+            product?.productoCosto == null
+              ? undefined
+              : toDecimal(product.productoCosto),
         };
 
         products.set(normalized.id, normalized);
@@ -1121,7 +1141,10 @@ const mapMesaDetalleToOrderItem = (
       String(detalle.enviarIMP ?? "").trim() ||
       undefined,
     price,
-    cost: detalle.productoCosto == null ? undefined : toDecimal(detalle.productoCosto),
+    cost:
+      detalle.productoCosto == null
+        ? undefined
+        : toDecimal(detalle.productoCosto),
     qty,
     amount,
   };
@@ -1238,7 +1261,9 @@ const fetchOrderByMesa = async (
 
   const revision = safeTrim(selection.revision);
   if (!revision) {
-    toast.error("El servidor debe actualizarse para proteger los pedidos concurrentes.");
+    toast.error(
+      "El servidor debe actualizarse para proteger los pedidos concurrentes.",
+    );
     return undefined;
   }
   return { order, initialCode, status, mesaIds, revision };
@@ -1318,7 +1343,11 @@ const printDispatchTicketForMozo = async ({
     await printWithAgent(blob, "despacho");
   } catch (error) {
     console.error("Error al generar ticket de despacho", error);
-    toast.error(error instanceof Error ? error.message : "No se pudo imprimir el ticket de despacho.");
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "No se pudo imprimir el ticket de despacho.",
+    );
   }
 };
 
@@ -1535,14 +1564,18 @@ function OrderDialogContent({
           category: item.category || "TODOS",
           name: item.name || `ITEM ${index + 1}`,
           price,
-          cost: catalog.find((product) => product.id === item.id)?.cost ?? item.cost,
+          cost:
+            catalog.find((product) => product.id === item.id)?.cost ??
+            item.cost,
         };
         return { item: normalized, qty };
       })
       .filter((line) => line.item.name.trim().length > 0);
   });
   const [observation, setObservation] = useState(initialOrder?.notes ?? "");
-  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>(
+    {},
+  );
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState(
     initialOrder?.customerName ?? "",
@@ -1555,13 +1588,18 @@ function OrderDialogContent({
   useEffect(() => {
     const onChange = (event: Event) => {
       const change = (event as CustomEvent<MesasEvent>).detail;
-      if (!change.mesas?.length || change.mesas.some((id) => mesaIds.includes(id))) setChangedRemotely(true);
+      if (
+        !change.mesas?.length ||
+        change.mesas.some((id) => mesaIds.includes(id))
+      )
+        setChangedRemotely(true);
     };
     window.addEventListener(MESAS_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(MESAS_CHANGED_EVENT, onChange);
   }, [mesaIds]);
   const [mobileTab, setMobileTab] = useState<OrderMobileTab>("PRODUCTOS");
-  const hasDraft = !initialOrder &&
+  const hasDraft =
+    !initialOrder &&
     Boolean(lines.length || customerName.trim() || observation.trim());
 
   const [generatedCode] = useState(initialOrder?.code || initialCode);
@@ -1570,7 +1608,10 @@ function OrderDialogContent({
     () => [
       "TODOS",
       ...Array.from(new Set(catalog.map((product) => product.category)))
-        .filter((name) => Boolean(name.trim()) && name.trim().toUpperCase() !== "TODOS")
+        .filter(
+          (name) =>
+            Boolean(name.trim()) && name.trim().toUpperCase() !== "TODOS",
+        )
         .sort(byTableCode),
     ],
     [catalog],
@@ -1630,7 +1671,10 @@ function OrderDialogContent({
       previous
         .map((line) =>
           line.item.id === itemId
-            ? { ...line, qty: Math.max(0, Number((line.qty + diff).toFixed(2))) }
+            ? {
+                ...line,
+                qty: Math.max(0, Number((line.qty + diff).toFixed(2))),
+              }
             : line,
         )
         .filter((line) => line.qty > 0),
@@ -1674,16 +1718,22 @@ function OrderDialogContent({
     if (!/^\d*(?:[.,]\d{0,2})?$/.test(value)) return;
     setPriceDrafts((previous) => ({ ...previous, [itemId]: value }));
     const price = Number(value.replace(",", "."));
-    setLines((previous) => previous.map((line) =>
-      line.item.id === itemId
-        ? { ...line, item: { ...line.item, price: Number.isFinite(price) ? price : 0 } }
-        : line,
-    ));
+    setLines((previous) =>
+      previous.map((line) =>
+        line.item.id === itemId
+          ? {
+              ...line,
+              item: { ...line.item, price: Number.isFinite(price) ? price : 0 },
+            }
+          : line,
+      ),
+    );
   };
 
   const renderPriceInput = (line: OrderLine, group: string) => {
     const cost = getCost(line.item);
-    const invalid = cost == null || line.item.price <= 0 || line.item.price < cost;
+    const invalid =
+      cost == null || line.item.price <= 0 || line.item.price < cost;
     return (
       <NavigableNumberInput
         type="text"
@@ -1693,7 +1743,9 @@ function OrderDialogContent({
         onChange={(value) => setLinePrice(line.item.id, value)}
         aria-label={`Precio unitario de ${line.item.name}`}
         aria-invalid={invalid}
-        title={cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`}
+        title={
+          cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`
+        }
         className={`h-9 w-20 rounded border px-1 text-right text-base outline-none lg:text-sm pointer-coarse:h-11 ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
       />
     );
@@ -1729,9 +1781,11 @@ function OrderDialogContent({
     });
     if (invalidPrice) {
       const cost = getCost(invalidPrice.item);
-      toast.error(cost == null
-        ? `No se pudo verificar el costo de ${invalidPrice.item.name}.`
-        : `El precio de ${invalidPrice.item.name} debe ser mayor que cero y no menor que S/ ${cost.toFixed(2)}.`);
+      toast.error(
+        cost == null
+          ? `No se pudo verificar el costo de ${invalidPrice.item.name}.`
+          : `El precio de ${invalidPrice.item.name} debe ser mayor que cero y no menor que S/ ${cost.toFixed(2)}.`,
+      );
       return;
     }
     const savedNotes = [
@@ -1742,7 +1796,9 @@ function OrderDialogContent({
       .join("\n")
       .toUpperCase();
     if (savedNotes.length > 300) {
-      toast.error("El nombre y la observación no pueden superar 300 caracteres en total.");
+      toast.error(
+        "El nombre y la observación no pueden superar 300 caracteres en total.",
+      );
       return;
     }
 
@@ -1844,7 +1900,15 @@ function OrderDialogContent({
 
   return (
     <div className="flex h-[calc(100dvh-1rem)] min-h-[31rem] min-w-0 flex-col gap-2 sm:h-[calc(100dvh-6rem)] lg:h-[min(720px,calc(100dvh-7rem))] lg:gap-3">
-      {changedRemotely && <p role="alert" className="rounded-md bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900">La mesa pudo cambiar desde otra sesión. Cierra y vuelve a abrir el pedido antes de guardar o anular.</p>}
+      {changedRemotely && (
+        <p
+          role="alert"
+          className="rounded-md bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900"
+        >
+          La mesa pudo cambiar desde otra sesión. Cierra y vuelve a abrir el
+          pedido antes de guardar o anular.
+        </p>
+      )}
       <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
         ORDEN DE PEDIDO {tableLabels.join(", ")}
         <button
@@ -2184,7 +2248,9 @@ function OrderDialogContent({
                             navGroup="order-quantity-desktop"
                             inputMode="decimal"
                             value={quantityDrafts[line.item.id] ?? line.qty}
-                            onChange={(value) => setLineQty(line.item.id, value)}
+                            onChange={(value) =>
+                              setLineQty(line.item.id, value)
+                            }
                             onBlur={() => finishLineQty(line.item.id)}
                             aria-label={`Cantidad de ${line.item.name}`}
                             className="h-7 w-12 rounded border border-slate-300 bg-white text-center font-semibold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -2238,7 +2304,11 @@ function OrderDialogContent({
             <button
               type="button"
               disabled={isSaving || isVoiding || Boolean(initialOrder)}
-              title={initialOrder ? "Anula el pedido actual antes de crear uno nuevo" : undefined}
+              title={
+                initialOrder
+                  ? "Anula el pedido actual antes de crear uno nuevo"
+                  : undefined
+              }
               onClick={() => {
                 if (initialOrder) return;
                 setLines([]);
@@ -2259,7 +2329,12 @@ function OrderDialogContent({
                 setVoidError("");
                 setShowVoidConfirmation(true);
               }}
-              disabled={isSaving || isVoiding || changedRemotely || (!onVoid && !hasDraft)}
+              disabled={
+                isSaving ||
+                isVoiding ||
+                changedRemotely ||
+                (!onVoid && !hasDraft)
+              }
               className="inline-flex h-11 items-center justify-center rounded-md border border-red-300 bg-red-50 px-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               {isVoiding ? "Anulando…" : "Anular"}
@@ -2295,13 +2370,19 @@ function OrderDialogContent({
           {onVoid ? "¿Anular pedido?" : "¿Descartar borrador?"}
         </DialogTitle>
         <DialogContent>
-          <p id="void-order-description" className="text-sm leading-relaxed text-slate-600">
+          <p
+            id="void-order-description"
+            className="text-sm leading-relaxed text-slate-600"
+          >
             {onVoid
               ? `El pedido de ${mesaLabel(table)} quedará anulado.`
               : "Se perderán los cambios de este pedido sin guardar."}
           </p>
           {voidError && (
-            <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p
+              role="alert"
+              className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800"
+            >
               {voidError}
             </p>
           )}
@@ -2564,8 +2645,7 @@ function TicketDialogContent({
         unidadMedida: "UND",
         precio:
           Number(item.price) ||
-          Number(item.amount) /
-            (Number(item.qty) > 0 ? Number(item.qty) : 1) ||
+          Number(item.amount) / (Number(item.qty) > 0 ? Number(item.qty) : 1) ||
           0,
         cantidad: Number(item.qty) > 0 ? Number(item.qty) : 1,
       };
@@ -2632,7 +2712,13 @@ function TicketDialogContent({
               </div>
             ) : (
               <div className="h-[min(60dvh,38rem)]">
-                <Suspense fallback={<p role="status" className="p-3">Cargando ticket…</p>}>
+                <Suspense
+                  fallback={
+                    <p role="status" className="p-3">
+                      Cargando ticket…
+                    </p>
+                  }
+                >
                   <TicketPreview key={previewKey} {...ticketPreviewProps} />
                 </Suspense>
               </div>
@@ -2705,7 +2791,9 @@ export default function TablesBoardPage() {
   const openingTableRef = useRef<number | null>(null);
   const selectionVersionRef = useRef(0);
   const boardMountedRef = useRef(false);
-  const realtimeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const realtimeRefreshTimerRef = useRef<
+    ReturnType<typeof setTimeout> | undefined
+  >(undefined);
   const consumedLocationKeysRef = useRef<Set<string>>(new Set());
   const handleTableClickRef = useRef<(table: RestaurantTable) => Promise<void>>(
     async () => {},
@@ -2713,34 +2801,61 @@ export default function TablesBoardPage() {
 
   useEffect(() => {
     boardMountedRef.current = true;
-    return () => { boardMountedRef.current = false; };
+    return () => {
+      boardMountedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
     void fetchTables({ page: 1, pageSize: 100 });
   }, [fetchTables]);
 
-  useEffect(() => () => { if (realtimeRefreshTimerRef.current) clearTimeout(realtimeRefreshTimerRef.current); }, []);
+  useEffect(
+    () => () => {
+      if (realtimeRefreshTimerRef.current)
+        clearTimeout(realtimeRefreshTimerRef.current);
+    },
+    [],
+  );
   const invalidateRealtime = (change: MesasEvent) => {
-      selectionVersionRef.current += 1;
-      const ids = Array.isArray(change.mesas) ? change.mesas.filter((id) => Number.isInteger(id) && id > 0) : [];
-      if (ids.length) {
-        ids.forEach((id) => selectionCacheRef.current.delete(id));
-      } else {
-        selectionCacheRef.current.clear();
-      }
-      window.dispatchEvent(new CustomEvent(MESAS_CHANGED_EVENT, { detail: { ...change, mesas: ids } }));
-      if (ids.length && ["OCUPADA", "LIBRE", "DISPONIBLE", "RESERVADA"].includes(String(change.estado ?? "").toUpperCase())) {
-        ids.forEach((id) => {
-          clearOrder(id);
-          setTableStatus(id, toTableStatusFromMesaSelection(change.estado));
-        });
-      } else {
-        if (realtimeRefreshTimerRef.current) clearTimeout(realtimeRefreshTimerRef.current);
-        realtimeRefreshTimerRef.current = setTimeout(() => void fetchTables({ page: 1, pageSize: 100 }), 250);
-      }
+    selectionVersionRef.current += 1;
+    const ids = Array.isArray(change.mesas)
+      ? change.mesas.filter((id) => Number.isInteger(id) && id > 0)
+      : [];
+    if (ids.length) {
+      ids.forEach((id) => selectionCacheRef.current.delete(id));
+    } else {
+      selectionCacheRef.current.clear();
+    }
+    window.dispatchEvent(
+      new CustomEvent(MESAS_CHANGED_EVENT, {
+        detail: { ...change, mesas: ids },
+      }),
+    );
+    if (
+      ids.length &&
+      ["OCUPADA", "LIBRE", "DISPONIBLE", "RESERVADA"].includes(
+        String(change.estado ?? "").toUpperCase(),
+      )
+    ) {
+      ids.forEach((id) => {
+        clearOrder(id);
+        setTableStatus(id, toTableStatusFromMesaSelection(change.estado));
+      });
+    } else {
+      if (realtimeRefreshTimerRef.current)
+        clearTimeout(realtimeRefreshTimerRef.current);
+      realtimeRefreshTimerRef.current = setTimeout(
+        () => void fetchTables({ page: 1, pageSize: 100 }),
+        250,
+      );
+    }
   };
-  const realtimeConnected = useMesasRealtime({ enabled: true, onChange: invalidateRealtime, onSync: () => invalidateRealtime({}) });
+  const realtimeConnected = useMesasRealtime({
+    enabled: true,
+    onChange: invalidateRealtime,
+    onSync: () => invalidateRealtime({}),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -2920,32 +3035,42 @@ export default function TablesBoardPage() {
         <OrderDialogContent
           table={table}
           mesaIds={mesasForOrder}
-          tableLabels={(linkedMesaIds?.length ? mesasForOrder : combinationCodesByTableId.get(table.id) ?? mesasForOrder).map((id) => mesaNamesById.get(id) || mesaLabelById(id))}
+          tableLabels={(linkedMesaIds?.length
+            ? mesasForOrder
+            : (combinationCodesByTableId.get(table.id) ?? mesasForOrder)
+          ).map((id) => mesaNamesById.get(id) || mesaLabelById(id))}
           catalog={menuCatalog}
           initialCode={generatedCode}
           initialOrder={initialOrder}
           onClose={closeDialog}
-          onVoid={idOrden ? async () => {
-            const response = await apiRequest<unknown>({
-              url: buildApiUrl(`/Mesa/pedido/${idOrden}/estado`),
-              method: "PUT",
-              data: { estado: "ANULADO" },
-              fallback: null,
-            });
-            const result = unwrapApiPayload(response);
-            if (!isRecord(result) || !toBooleanFlag(result.ok)) {
-              const message = isAxiosLikeError(response)
-                ? parseApiErrorMessage((response as { response?: { data?: unknown } }).response?.data)
-                : "";
-              return message || "No se pudo anular el pedido.";
-            }
+          onVoid={
+            idOrden
+              ? async () => {
+                  const response = await apiRequest<unknown>({
+                    url: buildApiUrl(`/Mesa/pedido/${idOrden}/estado`),
+                    method: "PUT",
+                    data: { estado: "ANULADO" },
+                    fallback: null,
+                  });
+                  const result = unwrapApiPayload(response);
+                  if (!isRecord(result) || !toBooleanFlag(result.ok)) {
+                    const message = isAxiosLikeError(response)
+                      ? parseApiErrorMessage(
+                          (response as { response?: { data?: unknown } })
+                            .response?.data,
+                        )
+                      : "";
+                    return message || "No se pudo anular el pedido.";
+                  }
 
-            clearOrder(table.id);
-            selectionCacheRef.current.clear();
-            await fetchTables({ page: 1, pageSize: 100 });
-            toast.success("Pedido anulado.");
-            return null;
-          } : undefined}
+                  clearOrder(table.id);
+                  selectionCacheRef.current.clear();
+                  await fetchTables({ page: 1, pageSize: 100 });
+                  toast.success("Pedido anulado.");
+                  return null;
+                }
+              : undefined
+          }
           onSave={async ({ order, itemCount, dispatchItems }) => {
             const waiterForTicket = resolveSessionUsername();
             const payload = buildGuardarPedidoPayload({
@@ -3079,10 +3204,13 @@ export default function TablesBoardPage() {
         selectionFromApi = await fetchOrderByMesa(table.id, "0001");
         if (!boardMountedRef.current) return;
         if (version !== selectionVersionRef.current) {
-          toast.info("La información de mesas cambió. Abre la mesa nuevamente.");
+          toast.info(
+            "La información de mesas cambió. Abre la mesa nuevamente.",
+          );
           return;
         }
-        if (selectionFromApi) selectionCacheRef.current.set(table.id, selectionFromApi);
+        if (selectionFromApi)
+          selectionCacheRef.current.set(table.id, selectionFromApi);
       }
 
       if (!selectionFromApi) {
@@ -3438,7 +3566,6 @@ export default function TablesBoardPage() {
 
   return (
     <div className="space-y-3">
-      {!realtimeConnected && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Conexión en tiempo real no disponible. Intentando reconectar; los cambios de otros mozos pueden tardar en aparecer.</p>}
       <section className="grid grid-cols-2 gap-1 sm:gap-2">
         <article
           className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${statCardTone[1]}`}
