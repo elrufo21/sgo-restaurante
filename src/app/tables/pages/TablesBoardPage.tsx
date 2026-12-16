@@ -240,7 +240,18 @@ function CombineDialogContent({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 p-4 sm:p-6">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar ventana de unir mesas"
+          title="Cerrar"
+          className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <X size={20} />
+        </button>
+      </div>
       <div className="rounded-md bg-cyan-500 py-2 text-center text-sm font-bold text-white">
         UNIR MESAS
       </div>
@@ -306,13 +317,6 @@ function CombineDialogContent({
           >
             QUITAR DE LA LISTA
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-11 w-full items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white transition-colors hover:bg-[#e97d00]"
-          >
-            SALIR
-          </button>
         </div>
       </div>
     </div>
@@ -377,7 +381,18 @@ function ChangeTableDialogContent({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 p-4 sm:p-6">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar ventana de cambio de mesa"
+          title="Cerrar"
+          className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <X size={20} />
+        </button>
+      </div>
       <div className="rounded-md bg-cyan-500 py-2 text-center text-sm font-bold text-white">
         CAMBIO DE MESA
       </div>
@@ -427,7 +442,7 @@ function ChangeTableDialogContent({
         {selectedTarget ? mesaLabel(selectedTarget) : "-"}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2">
         <button
           type="button"
           onClick={handleExecute}
@@ -435,13 +450,6 @@ function ChangeTableDialogContent({
           className="inline-flex h-10 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white transition-colors hover:bg-[#e97d00] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
         >
           REALIZAR CAMBIO
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex h-10 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white transition-colors hover:bg-[#e97d00]"
-        >
-          SALIR
         </button>
       </div>
     </div>
@@ -3166,22 +3174,6 @@ export default function TablesBoardPage() {
     });
   };
 
-  const handleStatusChange = (status: TableStatus) => {
-    if (!activeTable) return;
-    selectionCacheRef.current.clear();
-
-    if (status === "DISPONIBLE") {
-      releaseTable(activeTable.id);
-    } else {
-      setTableStatus(activeTable.id, status);
-    }
-
-    const scope = activeTable.combinationId
-      ? "grupo combinado"
-      : mesaLabel(activeTable);
-    toast.success(`Estado actualizado en ${scope}.`);
-  };
-
   const handleOpenOrderDialog = () => {
     if (!activeTable) {
       toast.error("Selecciona una mesa.");
@@ -3428,7 +3420,6 @@ export default function TablesBoardPage() {
       };
 
       openDialog({
-        title: "..COMBINAR MESAS",
         content: (
           <CombineDialogContent
             mesas={mesasLibres}
@@ -3474,7 +3465,6 @@ export default function TablesBoardPage() {
           : sourceTables[0];
 
       openDialog({
-        title: "..CAMBIO DE MESA",
         content: (
           <ChangeTableDialogContent
             sourceTables={sourceTables}
@@ -3542,11 +3532,6 @@ export default function TablesBoardPage() {
     } finally {
       setLoadingChangeTable(false);
     }
-  };
-
-  const handleReserveQuick = () => {
-    if (!activeTable) return;
-    handleStatusChange("RESERVADA");
   };
 
   const handleTakeAwayQuick = () => {
@@ -3705,14 +3690,6 @@ export default function TablesBoardPage() {
                     </div>
 
                     <div className="mt-2 flex flex-wrap gap-1">
-                      {table.order ? (
-                        <span className="inline-flex rounded-full border border-blue-300 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800">
-                          PED {table.order.code}
-                          {table.order.items?.length
-                            ? ` (${table.order.items.reduce((sum, item) => sum + item.qty, 0)})`
-                            : ""}
-                        </span>
-                      ) : null}
                       {table.order?.payment ? (
                         <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                           PAGADO
@@ -3822,13 +3799,6 @@ export default function TablesBoardPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleReserveQuick}
-                  className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] text-sm font-bold text-white transition-colors hover:bg-[#e97d00]"
-                >
-                  Reservacion
-                </button>
-                <button
-                  type="button"
                   onClick={handleTakeAwayQuick}
                   className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] text-sm font-bold text-white transition-colors hover:bg-[#e97d00]"
                 >
@@ -3837,7 +3807,7 @@ export default function TablesBoardPage() {
                 <button
                   type="button"
                   onClick={handleOrdersListQuick}
-                  className="col-span-2 inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] text-sm font-bold text-white transition-colors hover:bg-[#e97d00]"
+                  className="inline-flex h-11 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] text-sm font-bold text-white transition-colors hover:bg-[#e97d00]"
                 >
                   Lista de Pedidos
                 </button>
