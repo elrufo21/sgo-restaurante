@@ -6,10 +6,6 @@ type DispatchTicketItem = {
 };
 
 type DispatchTicketProps = {
-  companyTitle?: string;
-  addressLine?: string;
-  phoneLine?: string;
-  orderNumber?: string;
   issuedAt?: string;
   tableLabel?: string;
   locationLabel?: string;
@@ -30,21 +26,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#111",
     padding: 8,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: "bold",
-    marginBottom: 6,
-  },
-  text: {
-    fontSize: 10,
-    marginBottom: 4,
-  },
-  stars: {
-    fontSize: 10,
-    marginTop: 4,
-    marginBottom: 10,
-    color: "#444",
   },
   infoText: {
     fontSize: 10,
@@ -105,10 +86,6 @@ const styles = StyleSheet.create({
   },
 });
 
-const DEFAULT_TITLE = "<ORDEN DE PEDIDO>";
-const DEFAULT_ADDRESS = "Av. San Felipe Nro.705 Urb San Felipe";
-const DEFAULT_PHONE = "Telef: 955-340-163";
-
 const formatDateTime = (value?: string) => {
   const raw = String(value ?? "").trim();
   if (!raw) return new Date().toLocaleString("es-PE", { hour12: false });
@@ -125,12 +102,6 @@ const formatDateTime = (value?: string) => {
   });
 };
 
-const toOrderNumber = (value?: string) => {
-  const clean = String(value ?? "").trim();
-  if (clean) return clean;
-  return "0001-00000000";
-};
-
 const toQty = (value: number) => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return "0.00";
@@ -138,10 +109,6 @@ const toQty = (value: number) => {
 };
 
 const DispatchTicket = ({
-  companyTitle = DEFAULT_TITLE,
-  addressLine = DEFAULT_ADDRESS,
-  phoneLine = DEFAULT_PHONE,
-  orderNumber,
   issuedAt,
   tableLabel,
   locationLabel,
@@ -159,21 +126,11 @@ const DispatchTicket = ({
     <Document>
       <Page size={[226, 700]} style={styles.page}>
         <View style={styles.wrapper}>
-          <Text style={styles.title}>{companyTitle}</Text>
           <Text style={styles.mesaBig}>
             {String(tableLabel ?? "MESA 1").trim() || "MESA 1"}
           </Text>
           <Text style={styles.location}>
             {String(locationLabel ?? "").trim() || "PRIMER PISO"}
-          </Text>
-          <Text style={styles.text}>{addressLine}</Text>
-          <Text style={styles.text}>{phoneLine}</Text>
-          <Text style={styles.stars}>
-            ************************************************************
-          </Text>
-
-          <Text style={styles.infoText}>
-            Nro Orden: {toOrderNumber(orderNumber)}
           </Text>
           <Text style={styles.infoText}>Fecha: {formatDateTime(issuedAt)}</Text>
           <Text style={styles.infoText}>

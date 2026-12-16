@@ -1262,18 +1262,6 @@ const resolveSerieNumeroFromOrder = (order: TableOrder) => {
   return { serie: "0001", numero: "" };
 };
 
-const buildDispatchOrderNumber = (order: TableOrder) => {
-  const serie = safeTrim(order.serie) || "0001";
-  const numero = safeTrim(order.numero);
-  if (numero) {
-    const numeric = Math.max(0, Math.trunc(Number(numero) || 0));
-    return `${serie}-${String(numeric).padStart(8, "0")}`;
-  }
-
-  const numericId = Math.max(0, toPositiveInteger(order.backendOrderId));
-  return `${serie}-${String(numericId).padStart(8, "0")}`;
-};
-
 const resolveFloorLabel = (zone: string) => {
   const normalized = safeTrim(zone)
     .toUpperCase()
@@ -1317,7 +1305,6 @@ const printDispatchTicketForMozo = async ({
     ]);
     const blob = await pdf(
       <DispatchTicket
-        orderNumber={buildDispatchOrderNumber(order)}
         issuedAt={order.updatedAt}
         tableLabel={mesaLabel(table)}
         locationLabel={resolveFloorLabel(table.zone)}
