@@ -47,6 +47,7 @@ import type { Product } from "@/app/products/types/product";
 import type { PosCartItem } from "@/app/pos/types/pos";
 import type { Client } from "@/app/customers/types/customer";
 import { calculateSalePaymentTotals } from "@/shared/helpers/salePaymentTotals";
+import { getSavedSaleTotals } from "@/shared/helpers/savedSaleTotals";
 import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
@@ -166,6 +167,24 @@ type PosPaymentFormValues = PosPaymentDraft & {
   deliveryAddress: string;
   movementCost: string;
 };
+
+const newPaymentFormValues = (): PosPaymentFormValues => ({
+  docTypeCode: "03",
+  paymentMethod: "EFECTIVO",
+  clienteId: null,
+  customerName: "",
+  customerId: "",
+  bankEntity: "-",
+  nroOperacion: "",
+  issueDate: getLocalDateISO(),
+  correlativeDisplay: "",
+  paymentDeposit: "",
+  paymentCash: "",
+  otherDocument: "",
+  customerPhone: "",
+  deliveryAddress: "",
+  movementCost: "",
+});
 
 type PosCatalogProduct = Product & {
   catalogKey: string;
@@ -925,23 +944,7 @@ const POSPage = () => {
     nroOperacion: "",
   });
   const paymentFormMethods = useForm<PosPaymentFormValues>({
-    defaultValues: {
-      docTypeCode: "03",
-      paymentMethod: "EFECTIVO",
-      clienteId: null,
-      customerName: "",
-      customerId: "",
-      bankEntity: "-",
-      nroOperacion: "",
-      issueDate: getLocalDateISO(),
-      correlativeDisplay: "",
-      paymentDeposit: "",
-      paymentCash: "",
-      otherDocument: "",
-      customerPhone: "",
-      deliveryAddress: "",
-      movementCost: "",
-    },
+    defaultValues: newPaymentFormValues(),
   });
   const {
     watch,
@@ -1091,6 +1094,11 @@ const POSPage = () => {
   const totalAPagar = isReadOnly
     ? viewTotal
     : totalDocumento;
+  const savedTotals = isReadOnly && viewReceipt
+    ? getSavedSaleTotals(viewReceipt, isProforma)
+    : null;
+  const displaySummaryAmount = (value: number | null | undefined) =>
+    value == null ? "—" : `S/ ${formatMoney(value)}`;
 
   useEffect(() => {
     const selectedClient = clients.find(
@@ -1318,7 +1326,7 @@ const POSPage = () => {
           customerPhone: normalizeText(header.notaTelefono),
           deliveryAddress: normalizeText(header.notaDireccion),
           movementCost: normalizeText(header.notaMovilidad),
-        });
+        }, { keepDefaultValues: true });
       } catch (error) {
         if (active)
           setViewError("No se pudo cargar la venta. Intenta nuevamente.");
@@ -1640,6 +1648,7 @@ const POSPage = () => {
       clearCart();
       clearEditingNota();
       setSelectedMesaOrderId("");
+      paymentFormMethods.reset(newPaymentFormValues());
       void resetDraftForNewSale();
       return;
     }
@@ -1652,6 +1661,7 @@ const POSPage = () => {
     clearEditingNota,
     isReadOnly,
     location.state,
+    paymentFormMethods.reset,
     resetDraftForNewSale,
   ]);
 
@@ -2165,8 +2175,7 @@ const POSPage = () => {
       setServerItemsInStore([]);
       setSelectedMesaOrderId("");
       setProductSearch("");
-      paymentFormMethods.reset();
-      setPaymentFormValue("issueDate", getLocalDateISO());
+      paymentFormMethods.reset(newPaymentFormValues());
       setShowCatalog(true);
       void fetchMesasReadyToCharge(true);
       const emission =
@@ -2445,8 +2454,7 @@ const POSPage = () => {
     clearEditingNota();
     setSelectedMesaOrderId("");
     setProductSearch("");
-    paymentFormMethods.reset();
-    setPaymentFormValue("issueDate", getLocalDateISO());
+    paymentFormMethods.reset(newPaymentFormValues());
     setShowCatalog(true);
     productSearchRef.current?.focus();
     try {
@@ -2580,7 +2588,7 @@ const POSPage = () => {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/sales/pos")}
+              onClick={() => navigate("/sales/pos", { state: { resetCart: true } })}
               className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
             >
               <Plus className="h-4 w-4" />
@@ -2957,13 +2965,11 @@ const POSPage = () => {
                         label="Forma pago"
                         disabled={isReadOnly}
                         onChange={(event) => {
+                          setPaymentFormValue("paymentDeposit", "");
                           if (event.target.value === "TARJETA" && paymentMethod !== "TARJETA") {
                             setPaymentFormValue("bankEntity", "(SELECCIONE)", { shouldDirty: true });
                           }
                         }}
-                        onChange={() =>
-                          setPaymentFormValue("paymentDeposit", "")
-                        }
                         options={[
                           { value: "(SELECCIONE)", label: "(SELECCIONE)" },
                           { value: "EFECTIVO", label: "EFECTIVO" },
@@ -3163,7 +3169,7 @@ const POSPage = () => {
                       placeholder="Dirección para delivery"
                       disabled={isReadOnly}
                     />
-                    {!isReadOnly && (
+                    {(!isReadOnly || savedTotals) && (
                       <div className="space-y-2 border-t border-slate-100 pt-3">
                         <HookFormInput
                           name="movementCost"
@@ -3171,13 +3177,35 @@ const POSPage = () => {
                           type="number"
                           min={0}
                           step="0.01"
+                          disabled={isReadOnly}
                         />
                         <div aria-label="Totales de la venta" className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-                          <div className="flex justify-between gap-3"><span>Subtotal (sin IGV)</span><span>S/ {formatMoney(subtotalConMovilidad)}</span></div>
-                          {!isProforma && <div className="flex justify-between gap-3"><span>IGV ({tasaIgv ?? "—"} %)</span><span>S/ {formatMoney(paymentTotals.igv)}</span></div>}
-                          <div className="flex justify-between gap-3"><span>Movilidad incluida</span><span>S/ {formatMoney(mobility)}</span></div>
-                          {paymentMethod === "TARJETA" && <div className="flex justify-between gap-3"><span>Adicional tarjeta incluido (5 %)</span><span>S/ {formatMoney(adicionalTarjeta)}</span></div>}
-                          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900"><span>Total a pagar</span><span>S/ {formatMoney(totalAPagar)}</span></div>
+                          <div className="flex justify-between gap-3">
+                            <span>Subtotal (sin IGV)</span>
+                            <span>{displaySummaryAmount(isReadOnly ? savedTotals?.subtotal : subtotalConMovilidad)}</span>
+                          </div>
+                          {!isProforma && (
+                            <div className="flex justify-between gap-3">
+                              <span>{isReadOnly ? "IGV" : `IGV (${tasaIgv ?? "—"} %)`}</span>
+                              <span>{displaySummaryAmount(isReadOnly ? savedTotals?.igv : paymentTotals.igv)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between gap-3">
+                            <span>{isReadOnly ? "Movilidad" : "Movilidad incluida"}</span>
+                            <span>{displaySummaryAmount(isReadOnly ? savedTotals?.mobility : mobility)}</span>
+                          </div>
+                          {(paymentMethod === "TARJETA" || (isReadOnly && (savedTotals?.additional ?? 0) > 0)) && (
+                            <div className="flex justify-between gap-3">
+                              <span>{isReadOnly ? "Adicional" : "Adicional tarjeta incluido (5 %)"}</span>
+                              <span>{displaySummaryAmount(isReadOnly ? savedTotals?.additional : adicionalTarjeta)}</span>
+                            </div>
+                          )}
+                          {isReadOnly && (savedTotals?.discount ?? 0) > 0 && <div className="flex justify-between gap-3"><span>Descuento</span><span>{displaySummaryAmount(savedTotals?.discount)}</span></div>}
+                          {isReadOnly && (savedTotals?.icbper ?? 0) > 0 && <div className="flex justify-between gap-3"><span>ICBPER</span><span>{displaySummaryAmount(savedTotals?.icbper)}</span></div>}
+                          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900">
+                            <span>Total a pagar</span>
+                            <span>{displaySummaryAmount(isReadOnly ? savedTotals?.total : totalAPagar)}</span>
+                          </div>
                         </div>
                       </div>
                     )}
