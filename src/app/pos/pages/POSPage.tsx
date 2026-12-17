@@ -2418,7 +2418,7 @@ const POSPage = () => {
   return (
     <div className="min-w-0 space-y-3">
       {isReadOnly && (
-        <div className="flex items-center justify-between gap-1 overflow-x-auto md:flex-wrap md:gap-3">
+        <div className="flex items-center justify-between gap-1 overflow-x-auto md:flex-wrap md:gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] lg:gap-4 2xl:grid-cols-[minmax(0,1fr)_440px]">
           <div className="flex shrink-0 items-center gap-1 md:gap-3">
             <BackArrowButton
               fallbackTo="/sales/order_notes"
@@ -2427,15 +2427,15 @@ const POSPage = () => {
               className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             />
           </div>
-          <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:flex-wrap md:gap-2">
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:flex-wrap md:gap-2 lg:ml-0 lg:grid lg:w-full lg:grid-cols-5 lg:gap-1">
             <button
               type="button"
               disabled
               aria-label="Anular"
               title="La anulación de esta vista aún no está disponible"
-              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3 lg:w-full lg:min-w-0 lg:px-0 lg:text-[10px] xl:text-xs"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4 lg:hidden" />
               <span className="hidden md:inline">Anular</span>
             </button>
             <button
@@ -2443,9 +2443,9 @@ const POSPage = () => {
               onClick={() => navigate("/sales/pos", { state: { resetCart: true } })}
               aria-label="Nuevo"
               title="Nuevo"
-              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 md:h-10 md:w-auto md:px-4"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 md:h-10 md:w-auto md:px-4 lg:w-full lg:min-w-0 lg:px-0 lg:text-[10px] xl:text-xs"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 lg:hidden" />
               <span className="hidden md:inline">Nuevo</span>
             </button>
             <button
@@ -2467,9 +2467,9 @@ const POSPage = () => {
                   ? "Envía la factura a SUNAT antes de imprimir"
                   : undefined
               }
-              className="hidden h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 md:inline-flex"
+              className="hidden h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 md:inline-flex lg:w-full lg:min-w-0 lg:justify-center lg:px-0 lg:text-[10px] xl:text-xs"
             >
-              <Printer className="h-4 w-4" />
+              <Printer className="h-4 w-4 lg:hidden" />
               Imprimir
             </button>
             <button
@@ -2478,9 +2478,9 @@ const POSPage = () => {
               disabled={!ticketForViewedSale || generatingViewedPdf || normalizeText(ticketForViewedSale.status).toUpperCase().includes("ANULAD")}
               aria-label="Compartir por WhatsApp"
               title="Compartir por WhatsApp"
-              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 text-sm font-medium text-green-800 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 text-sm font-medium text-green-800 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3 lg:w-full lg:min-w-0 lg:px-0 lg:text-[10px] xl:text-xs"
             >
-              <MessageCircle className="h-4 w-4" />
+              <MessageCircle className="h-4 w-4 lg:hidden" />
               <span className="hidden md:inline">WhatsApp</span>
             </button>
             <button
@@ -2489,9 +2489,9 @@ const POSPage = () => {
               disabled={!ticketForViewedSale || generatingViewedPdf}
               aria-label="Descargar PDF"
               title="Descargar PDF"
-              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3 lg:w-full lg:min-w-0 lg:px-0 lg:text-[10px] xl:text-xs"
             >
-              <FileDown className="h-4 w-4" />
+              <FileDown className="h-4 w-4 lg:hidden" />
               <span className="hidden md:inline">Descargar</span>
             </button>
           </div>

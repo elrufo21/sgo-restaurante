@@ -3454,9 +3454,7 @@ export default function TablesBoardPage() {
                 await fetchTables({ page: 1, pageSize: 100 });
                 setActiveTableId(targetId);
                 closeDialog();
-                toast.success(
-                  `${resolveTableLabelById(sourceId)} -> ${resolveTableLabelById(targetId)}`,
-                );
+                toast.success("Se cambió correctamente.");
               })();
             }}
           />
