@@ -1,7 +1,5 @@
 import { useCompanyIgv } from "@/app/pos/hooks/useCompanyIgv";
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -20,6 +18,7 @@ import {
   Plus,
   Printer,
   FileDown,
+  MessageCircle,
 } from "lucide-react";
 import { SaleProductCatalog } from "@/app/sales/components/SaleProductCatalog";
 import NavigableNumberInput from "@/components/inputs/NavigableNumberInput";
@@ -52,7 +51,6 @@ import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
 import { printWithAgent } from "@/shared/helpers/printWithAgent";
-import { downloadCpeFile } from "@/shared/helpers/downloadCpeFile";
 import { getLocalDateISO } from "@/shared/helpers/localDate";
 import { dateForInput } from "@/shared/helpers/formatDate";
 import {
@@ -61,8 +59,6 @@ import {
   roundCurrency,
   validateSaleMonetarySummary,
 } from "@/shared/helpers/saleMonetary";
-
-const SaleNotePdfPanel = lazy(() => import("@/app/pos/pages/SaleNotePdfPanel"));
 
 interface MesaReadyToChargeApi {
   idMesa?: unknown;
@@ -898,14 +894,11 @@ const POSPage = () => {
   const [viewTotal, setViewTotal] = useState(0);
   const [loadingView, setLoadingView] = useState(false);
   const [viewError, setViewError] = useState("");
-  const [viewTab, setViewTab] = useState<"detail" | "pdf">("detail");
   const [viewReceipt, setViewReceipt] = useState<Record<
     string,
     unknown
   > | null>(null);
   const [generatingViewedPdf, setGeneratingViewedPdf] = useState(false);
-  const [sendingInvoice, setSendingInvoice] = useState(false);
-  const [invoiceOutcomeUnknown, setInvoiceOutcomeUnknown] = useState(false);
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
@@ -1265,7 +1258,6 @@ const POSPage = () => {
     setViewTotal(0);
     setViewError("");
     setViewReceipt(null);
-    setViewTab("detail");
     setShowCatalog(false);
     paymentFormMethods.reset();
     if (!id) {
@@ -2252,67 +2244,6 @@ const POSPage = () => {
     }
   };
 
-  const handleSendInvoice = async () => {
-    if (!viewNoteId || sendingInvoice || invoiceOutcomeUnknown) return;
-    setSendingInvoice(true);
-    try {
-      const response = await apiRequest<unknown>({
-        url: buildApiUrl(`/Nota/${viewNoteId}/factura/enviar`),
-        method: "POST",
-      });
-      if (!isRecord(response) || "isAxiosError" in response) {
-        const error =
-          isRecord(response) && isRecord(response.response)
-            ? response.response
-            : null;
-        const data = error && isRecord(error.data) ? error.data : null;
-        const status = Number(error?.status || 0);
-        if (!status || status >= 500) {
-          setInvoiceOutcomeUnknown(true);
-          toast.warning(
-            "No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.",
-          );
-        } else
-          toast.error(
-            normalizeText(data?.mensaje, "No se pudo enviar la factura."),
-          );
-        return;
-      }
-      if (response.aceptado === true) {
-        setViewReceipt((old) =>
-          old ? { ...old, estadoSunat: "ENVIADO" } : old,
-        );
-        if (isRecord(response.registro_bd) && response.registro_bd.ok === false)
-          toast.warning(
-            "SUNAT aceptó la factura, pero falta confirmar su registro. No la vuelvas a enviar.",
-          );
-        else toast.success("Factura aceptada por SUNAT.");
-        if (isRecord(response.archivos) && response.archivos.ok === false)
-          toast.warning(
-            normalizeText(
-              response.archivos.mensaje,
-              "No se pudieron guardar todos los archivos; no vuelvas a enviar la factura.",
-            ),
-          );
-      } else {
-        if (!normalizeText(response.cod_sunat)) setInvoiceOutcomeUnknown(true);
-        toast.warning(
-          normalizeText(
-            response.msj_sunat || response.mensaje,
-            "No se confirmó la aceptación. Revisa el estado antes de reintentar.",
-          ),
-        );
-      }
-    } catch {
-      setInvoiceOutcomeUnknown(true);
-      toast.warning(
-        "No se pudo confirmar el resultado. Consulta el estado antes de volver a enviar.",
-      );
-    } finally {
-      setSendingInvoice(false);
-    }
-  };
-
   const selectClient = (client: Client) => {
     const hasRuc = /^\d{11}$/.test(normalizeText(client.ruc));
     const selectedType = hasRuc ? "01" : docTypeCode;
@@ -2409,18 +2340,37 @@ const POSPage = () => {
     );
   }, [isReadOnly, user, viewItems, viewNoteId, viewReceipt, tasaIgv]);
 
-  const handleViewedPdfAction = async (action: "print" | "download") => {
+  const handleViewedPdfAction = async (action: "print" | "download" | "share") => {
     if (!ticketForViewedSale || generatingViewedPdf) return;
     setGeneratingViewedPdf(true);
     try {
       const { generateSaleNotePdf } =
         await import("@/app/pos/pages/generateSaleNotePdf");
       const blob = await generateSaleNotePdf(ticketForViewedSale);
-      if (action === "download") {
+      const fileName = `${String(ticketForViewedSale.documentNumber || `nota-${viewNoteId}`).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+      if (action === "share") {
+        const file = new File([blob], fileName, { type: "application/pdf" });
+        const message = [
+          `Comprobante: ${ticketForViewedSale.documentNumber || "SIN-NUMERO"}`,
+          `Cliente: ${ticketForViewedSale.clientName || "PUBLICO GENERAL"}`,
+          `Total: S/ ${Number(ticketForViewedSale.summary?.total ?? 0).toFixed(2)}`,
+        ].join("\n");
+        if (typeof navigator.share === "function" &&
+            (typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] }))) {
+          try {
+            await navigator.share({ title: "Comprobante de pago", text: message, files: [file] });
+            return;
+          } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") return;
+          }
+        }
+        toast.info("No se pudo compartir el archivo. Se descargará el PDF para enviarlo manualmente.");
+      }
+      if (action === "download" || action === "share") {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `${String(ticketForViewedSale.documentNumber || `nota-${viewNoteId}`).replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+        link.download = fileName;
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -2468,131 +2418,35 @@ const POSPage = () => {
   return (
     <div className="min-w-0 space-y-3">
       {isReadOnly && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-1 overflow-x-auto md:flex-wrap md:gap-3">
+          <div className="flex shrink-0 items-center gap-1 md:gap-3">
             <BackArrowButton
               fallbackTo="/sales/order_notes"
               title="Volver a notas"
               ariaLabel="Volver a notas"
               className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             />
-            <div
-              role="tablist"
-              aria-label="Vista de la nota"
-              className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === "detail"}
-                onClick={() => setViewTab("detail")}
-                className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "detail" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
-              >
-                Detalle
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === "pdf"}
-                onClick={() => setViewTab("pdf")}
-                className={`rounded-md px-4 py-2 text-sm font-semibold ${viewTab === "pdf" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
-              >
-                PDF
-              </button>
-            </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {normalizeText(viewReceipt?.notaDocu).toUpperCase() === "FACTURA" &&
-              ["XML", "CDR"].map((tipo) => (
-                <button
-                  key={tipo}
-                  type="button"
-                  onClick={() =>
-                    void downloadCpeFile(
-                      `/Nota/${viewNoteId}/archivos/${tipo}`,
-                      `${tipo}-${viewNoteId}.xml`,
-                    ).catch(() =>
-                      toast.error(`El ${tipo} todavía no está disponible.`),
-                    )
-                  }
-                  className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  {tipo}
-                </button>
-              ))}
-            {normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
-              "FACTURA" && (
-              <button
-                type="button"
-                className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800"
-                onClick={() =>
-                  void (async () => {
-                    const result = await apiRequest<unknown>({
-                      url: buildApiUrl(
-                        `/Nota/${viewNoteId}/archivos/reintentar`,
-                      ),
-                      method: "POST",
-                    });
-                    if (isRecord(result) && result.ok === true)
-                      toast.success(
-                        Number(result.archivos)
-                          ? "Archivos enviados a Cloudinary."
-                          : "No hay archivos pendientes de subir.",
-                      );
-                    else
-                      toast.error(
-                        "No se pudieron subir los archivos pendientes.",
-                      );
-                  })()
-                }
-              >
-                Reintentar archivos
-              </button>
-            )}
-            {normalizeText(viewReceipt?.notaDocu).toUpperCase() ===
-              "FACTURA" && (
-              <button
-                type="button"
-                onClick={() => void handleSendInvoice()}
-                disabled={
-                  sendingInvoice ||
-                  invoiceOutcomeUnknown ||
-                  ["ENVIADO", "POR VERIFICAR"].includes(
-                    normalizeText(viewReceipt?.estadoSunat).toUpperCase(),
-                  )
-                }
-                title={
-                  normalizeText(viewReceipt?.estadoSunat).toUpperCase() ===
-                  "POR VERIFICAR"
-                    ? "El resultado anterior no está confirmado; verifica antes de reenviar"
-                    : undefined
-                }
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {sendingInvoice
-                  ? "Enviando…"
-                  : normalizeText(viewReceipt?.estadoSunat).toUpperCase() ===
-                      "POR VERIFICAR"
-                    ? "Envío por verificar"
-                    : "Enviar factura a SUNAT"}
-              </button>
-            )}
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:flex-wrap md:gap-2">
             <button
               type="button"
               disabled
+              aria-label="Anular"
               title="La anulación de esta vista aún no está disponible"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
             >
               <Trash2 className="h-4 w-4" />
-              Anular
+              <span className="hidden md:inline">Anular</span>
             </button>
             <button
               type="button"
               onClick={() => navigate("/sales/pos", { state: { resetCart: true } })}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+              aria-label="Nuevo"
+              title="Nuevo"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 md:h-10 md:w-auto md:px-4"
             >
               <Plus className="h-4 w-4" />
-              Nuevo
+              <span className="hidden md:inline">Nuevo</span>
             </button>
             <button
               type="button"
@@ -2613,19 +2467,32 @@ const POSPage = () => {
                   ? "Envía la factura a SUNAT antes de imprimir"
                   : undefined
               }
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="hidden h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 md:inline-flex"
             >
               <Printer className="h-4 w-4" />
               Imprimir
             </button>
             <button
               type="button"
+              onClick={() => void handleViewedPdfAction("share")}
+              disabled={!ticketForViewedSale || generatingViewedPdf || normalizeText(ticketForViewedSale.status).toUpperCase().includes("ANULAD")}
+              aria-label="Compartir por WhatsApp"
+              title="Compartir por WhatsApp"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 text-sm font-medium text-green-800 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span className="hidden md:inline">WhatsApp</span>
+            </button>
+            <button
+              type="button"
               onClick={() => void handleViewedPdfAction("download")}
               disabled={!ticketForViewedSale || generatingViewedPdf}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Descargar PDF"
+              title="Descargar PDF"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-blue-300 bg-blue-50 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3"
             >
               <FileDown className="h-4 w-4" />
-              Descargar
+              <span className="hidden md:inline">Descargar</span>
             </button>
           </div>
         </div>
@@ -2643,31 +2510,6 @@ const POSPage = () => {
           {viewError}
         </p>
       )}
-      {isReadOnly &&
-        viewTab === "pdf" &&
-        !loadingView &&
-        !viewError &&
-        (ticketForViewedSale ? (
-          <Suspense
-            fallback={
-              <p role="status" className="text-sm text-slate-600">
-                Cargando visor PDF...
-              </p>
-            }
-          >
-            <SaleNotePdfPanel ticket={ticketForViewedSale} />
-          </Suspense>
-        ) : (
-          <p
-            role="alert"
-            className="rounded-md bg-amber-50 p-3 text-sm text-amber-800"
-          >
-            No se puede generar la copia: verifica que la venta tenga productos,
-            fecha y tipo de documento válidos, y pertenezca a la empresa de la
-            sesión.
-          </p>
-        ))}
-      {(!isReadOnly || viewTab === "detail") && (
         <fieldset
           disabled={savingSale || isReadOnly || loadingView}
           className="min-w-0 space-y-6"
@@ -2711,7 +2553,7 @@ const POSPage = () => {
               <div
                 ref={productsPanelRef}
                 onKeyDown={handleProductsKeyDown}
-                className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
+                className={`min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3 ${isReadOnly ? "order-2 lg:order-1" : ""}`}
               >
                 {!isReadOnly && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -2793,7 +2635,21 @@ const POSPage = () => {
                     aria-label="Detalle de la venta"
                     className="overflow-hidden rounded-lg border border-slate-200 bg-white"
                   >
-                    <div className="max-h-[46vh] overflow-auto lg:h-[max(16rem,calc(100dvh-var(--app-shell-header-h)-14.5rem))] lg:max-h-none">
+                    {isReadOnly && (
+                      <div className="max-h-[62vh] divide-y divide-slate-200 overflow-y-auto sm:hidden">
+                        {items.map((item) => (
+                          <article key={getCartItemKey(item)} className="p-3">
+                            <p className="break-words text-sm font-semibold text-slate-900">{item.nombre}</p>
+                            <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                              <div><p className="text-xs text-slate-500">Cantidad</p><p className="font-semibold">{item.cantidad}</p></div>
+                              <div><p className="text-xs text-slate-500">Precio</p><p className="font-semibold">{formatMoney(Number(item.precio ?? 0))}</p></div>
+                              <div><p className="text-xs text-slate-500">Importe</p><p className="font-semibold">{formatMoney(Number(item.precio ?? 0) * Number(item.cantidad ?? 0))}</p></div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    <div className={`${isReadOnly ? "hidden sm:block" : ""} max-h-[46vh] overflow-auto lg:h-[max(16rem,calc(100dvh-var(--app-shell-header-h)-14.5rem))] lg:max-h-none`}>
                       <table className="w-full min-w-[500px] border-collapse text-sm">
                         <thead className="sticky top-0 bg-white text-xs uppercase tracking-wide text-slate-400">
                           <tr>
@@ -2894,7 +2750,7 @@ const POSPage = () => {
                 ref={paymentPanelRef}
                 tabIndex={-1}
                 aria-label="Pago"
-                className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4"
+                className={`min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4 ${isReadOnly ? "order-1 lg:order-2" : ""}`}
               >
                 <div className="px-4 py-3">
                   <HookForm
@@ -3184,7 +3040,6 @@ const POSPage = () => {
             </div>
           </section>
         </fieldset>
-      )}
     </div>
   );
 };

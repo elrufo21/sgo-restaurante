@@ -218,6 +218,7 @@ function CombineDialogContent({
     setSelectedIds((previous) =>
       previous.slice(0, Math.max(0, previous.length - 1)),
     );
+    setCandidateId("");
   };
 
   const handleExecute = () => {
@@ -254,7 +255,7 @@ function CombineDialogContent({
                 onChange={(event) => setCandidateId(event.target.value)}
                 className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
               >
-                <option value="">Seleccione</option>
+                <option value="">Seleccionar</option>
                 {mesas.map((mesa) => (
                     <option key={mesa.idMesa} value={mesa.idMesa}>
                       {mesa.nombre}

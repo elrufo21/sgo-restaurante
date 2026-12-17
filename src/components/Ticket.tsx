@@ -239,6 +239,12 @@ const TicketDocument = (props: TicketDocumentProps) => {
     return (Number.isFinite(n) ? n : 0).toFixed(2);
   };
   const value = (v: unknown) => String(v ?? "").trim() || "-";
+  const displayUnit = (unit: unknown) => {
+    const code = String(unit ?? "").trim();
+    return ["ZZ", "NIU", "UNI", "UND", "UNID", "UNIDAD", "UNIDADES"].includes(code.toUpperCase())
+      ? "UNI"
+      : value(code);
+  };
   const date = props.emissionDate ? new Date(props.emissionDate) : null;
   const dateText = date && !Number.isNaN(date.getTime())
     ? date.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).replace(",", "")
@@ -272,7 +278,7 @@ const TicketDocument = (props: TicketDocumentProps) => {
     {info("VENDEDOR(A)", props.seller)}
     <View style={styles.tableHead} fixed><Text style={styles.qty}>Cant.</Text><Text style={styles.unit}>Uni</Text><Text style={{ width: "22%" }}>Descrip.</Text><Text style={styles.amount}>P. Uni</Text><Text style={styles.amount}>Importe</Text></View>
     {items.map((item, index) => <View key={`${item.productId}-${index}`} style={styles.item} wrap={false}>
-      <View style={styles.itemTop}><Text style={styles.qty}>{money(item.cantidad)}</Text><Text style={styles.unit}>{value(item.unidadMedida)}</Text><Text style={styles.desc}>{value(item.nombre)}</Text></View>
+      <View style={styles.itemTop}><Text style={styles.qty}>{money(item.cantidad)}</Text><Text style={styles.unit}>{displayUnit(item.unidadMedida)}</Text><Text style={styles.desc}>{value(item.nombre)}</Text></View>
       <View style={styles.moneyRow}><Text style={styles.amount}>{money(item.precio)}</Text><Text style={styles.amount}>{money(Number(item.precio) * Number(item.cantidad))}</Text></View>
     </View>)}
     <Text style={styles.itemCount}>Items: {items.length}</Text>
