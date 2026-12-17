@@ -188,29 +188,17 @@ type FreeMesaOption = {
 
 type CombineDialogContentProps = {
   mesas: FreeMesaOption[];
-  initialSelectedIds: number[];
   onExecute: (selectedIds: number[]) => void;
   onClose: () => void;
 };
 
 function CombineDialogContent({
   mesas,
-  initialSelectedIds,
   onExecute,
   onClose,
 }: CombineDialogContentProps) {
-  const [candidateId, setCandidateId] = useState<string>(
-    mesas[0] ? String(mesas[0].idMesa) : "",
-  );
-  const [selectedIds, setSelectedIds] = useState<number[]>(() =>
-    Array.from(
-      new Set(
-        initialSelectedIds.filter((id) =>
-          mesas.some((mesa) => mesa.idMesa === id),
-        ),
-      ),
-    ),
-  );
+  const [candidateId, setCandidateId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const selectedMesas = useMemo(
     () => mesas.filter((mesa) => selectedIds.includes(mesa.idMesa)),
@@ -223,6 +211,7 @@ function CombineDialogContent({
     setSelectedIds((previous) =>
       previous.includes(parsed) ? previous : [...previous, parsed],
     );
+    setCandidateId("");
   };
 
   const handleRemoveLast = () => {
@@ -240,8 +229,8 @@ function CombineDialogContent({
   };
 
   return (
-    <div className="space-y-3 p-4 sm:p-6">
-      <div className="relative flex min-h-9 items-center justify-center rounded-md bg-cyan-500 px-10 py-2 text-center text-sm font-bold text-white">
+    <div>
+      <div className="relative flex min-h-9 items-center justify-center bg-cyan-500 px-10 py-2 text-center text-sm font-bold text-white">
         UNIR MESAS
         <button
           type="button"
@@ -253,7 +242,7 @@ function CombineDialogContent({
           <X size={20} />
         </button>
       </div>
-      <div className="grid grid-cols-[1fr_130px] gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(90px,130px)] gap-2 p-3">
         <div className="space-y-2">
           <label className="space-y-1">
             <span className="text-xs font-semibold text-slate-700">
@@ -263,17 +252,14 @@ function CombineDialogContent({
               <select
                 value={candidateId}
                 onChange={(event) => setCandidateId(event.target.value)}
-                className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
+                className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
               >
-                {mesas.length === 0 ? (
-                  <option value="">Sin mesas libres</option>
-                ) : (
-                  mesas.map((mesa) => (
+                <option value="">Seleccione</option>
+                {mesas.map((mesa) => (
                     <option key={mesa.idMesa} value={mesa.idMesa}>
                       {mesa.nombre}
                     </option>
-                  ))
-                )}
+                  ))}
               </select>
               <button
                 type="button"
@@ -323,7 +309,6 @@ function CombineDialogContent({
 type ChangeTableDialogContentProps = {
   sourceTables: RestaurantTable[];
   targetTables: RestaurantTable[];
-  initialSourceId: number;
   onExecute: (sourceId: number, targetId: number) => void;
   onClose: () => void;
 };
@@ -331,31 +316,17 @@ type ChangeTableDialogContentProps = {
 function ChangeTableDialogContent({
   sourceTables,
   targetTables,
-  initialSourceId,
   onExecute,
   onClose,
 }: ChangeTableDialogContentProps) {
-  const [sourceId, setSourceId] = useState<string>(String(initialSourceId));
-  const [targetId, setTargetId] = useState<string>(
-    targetTables[0] ? String(targetTables[0].id) : "",
-  );
+  const [sourceId, setSourceId] = useState("");
+  const [targetId, setTargetId] = useState("");
 
   const selectedSourceId = Number(sourceId);
 
   const availableTargets = useMemo(
     () => targetTables.filter((table) => table.id !== selectedSourceId),
     [targetTables, selectedSourceId],
-  );
-
-  const selectedSource = useMemo(
-    () => sourceTables.find((table) => table.id === selectedSourceId),
-    [sourceTables, selectedSourceId],
-  );
-
-  const selectedTarget = useMemo(
-    () =>
-      availableTargets.find((table) => String(table.id) === targetId) ?? null,
-    [availableTargets, targetId],
   );
 
   const handleExecute = () => {
@@ -374,12 +345,16 @@ function ChangeTableDialogContent({
       toast.error("Origen y destino no pueden ser iguales.");
       return;
     }
+    if (!sourceTables.some((table) => table.id === from) || !availableTargets.some((table) => table.id === to)) {
+      toast.error("Selecciona mesas válidas de origen y destino.");
+      return;
+    }
     onExecute(from, to);
   };
 
   return (
-    <div className="space-y-3 p-4 sm:p-6">
-      <div className="relative flex min-h-9 items-center justify-center rounded-md bg-cyan-500 px-10 py-2 text-center text-sm font-bold text-white">
+    <div>
+      <div className="relative flex min-h-9 items-center justify-center bg-cyan-500 px-10 py-2 text-center text-sm font-bold text-white">
         CAMBIO DE MESA
         <button
           type="button"
@@ -391,16 +366,18 @@ function ChangeTableDialogContent({
           <X size={20} />
         </button>
       </div>
-      <div className="space-y-2">
-        <label className="space-y-1">
+      <div className="space-y-3 p-3">
+      <div className="mx-auto max-w-sm space-y-2">
+        <label className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
           <span className="text-xs font-semibold text-slate-700">
-            Mesa origen (con pedido)
+            De la mesa:
           </span>
           <select
             value={sourceId}
             onChange={(event) => setSourceId(event.target.value)}
             className="h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
           >
+            <option value="">Seleccione</option>
             {sourceTables.map((table) => (
               <option key={table.id} value={table.id}>
                 {mesaLabel(table)}
@@ -409,42 +386,34 @@ function ChangeTableDialogContent({
           </select>
         </label>
 
-        <label className="space-y-1">
+        <label className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
           <span className="text-xs font-semibold text-slate-700">
-            Mesa destino (libre)
+            A la mesa:
           </span>
           <select
             value={targetId}
             onChange={(event) => setTargetId(event.target.value)}
             className="h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
           >
-            {availableTargets.length === 0 ? (
-              <option value="">Sin mesas libres</option>
-            ) : (
-              availableTargets.map((table) => (
+            <option value="">Seleccione</option>
+            {availableTargets.map((table) => (
                 <option key={table.id} value={table.id}>
                   {mesaLabel(table)}
                 </option>
-              ))
-            )}
+              ))}
           </select>
         </label>
       </div>
 
-      <div className="rounded-md border border-slate-300 bg-slate-50 p-2 text-xs font-semibold text-slate-700">
-        {selectedSource ? mesaLabel(selectedSource) : "-"} {" -> "}{" "}
-        {selectedTarget ? mesaLabel(selectedTarget) : "-"}
-      </div>
-
-      <div className="grid gap-2">
+      <div className="flex justify-center">
         <button
           type="button"
           onClick={handleExecute}
-          disabled={!selectedTarget}
-          className="inline-flex h-10 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-2 text-xs font-bold text-white transition-colors hover:bg-[#e97d00] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+          className="inline-flex h-10 items-center justify-center rounded-md border-2 border-slate-300 bg-[#ff8a00] px-4 text-xs font-bold text-white transition-colors hover:bg-[#e97d00]"
         >
           REALIZAR CAMBIO
         </button>
+      </div>
       </div>
     </div>
   );
@@ -1911,7 +1880,7 @@ function OrderDialogContent({
           pedido antes de guardar o anular.
         </p>
       )}
-      <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-md bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
+      <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-t bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
         ORDEN DE PEDIDO {tableLabels.join(", ")}
         <button
           type="button"
@@ -3073,7 +3042,7 @@ export default function TablesBoardPage() {
                 }
               : undefined
           }
-          onSave={async ({ order, itemCount, dispatchItems }) => {
+          onSave={async ({ order, dispatchItems }) => {
             const waiterForTicket = resolveSessionUsername();
             const payload = buildGuardarPedidoPayload({
               table,
@@ -3153,9 +3122,7 @@ export default function TablesBoardPage() {
             await fetchTables({ page: 1, pageSize: 100 });
             setActiveTableId(table.id);
             closeDialog();
-            toast.success(
-              `${orderToPersist.code} guardado en ${mesaLabel(table)} (${itemCount} items)`,
-            );
+            toast.success("Se registró correctamente.");
             return true;
           }}
         />
@@ -3352,12 +3319,6 @@ export default function TablesBoardPage() {
         return;
       }
 
-      const initialBaseId =
-        activeTable &&
-        mesasLibres.some((mesa) => mesa.idMesa === activeTable.id)
-          ? activeTable.id
-          : mesasLibres[0].idMesa;
-
       const handleExecute = async (selectedIds: number[]) => {
         const mesaIds = Array.from(
           new Set(
@@ -3417,7 +3378,6 @@ export default function TablesBoardPage() {
         content: (
           <CombineDialogContent
             mesas={mesasLibres}
-            initialSelectedIds={[initialBaseId]}
             onClose={closeDialog}
             onExecute={(selectedIds) => {
               void handleExecute(selectedIds);
@@ -3452,18 +3412,11 @@ export default function TablesBoardPage() {
         return;
       }
 
-      const initialSource =
-        activeTable && sourceTables.some((table) => table.id === activeTable.id)
-          ? (sourceTables.find((table) => table.id === activeTable.id) ??
-            sourceTables[0])
-          : sourceTables[0];
-
       openDialog({
         content: (
           <ChangeTableDialogContent
             sourceTables={sourceTables}
             targetTables={targetTables}
-            initialSourceId={initialSource.id}
             onClose={closeDialog}
             onExecute={(sourceId, targetId) => {
               void (async () => {

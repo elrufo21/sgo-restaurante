@@ -148,7 +148,7 @@ export function GlobalDialog() {
         </DialogTitle>
       ) : null}
       <DialogContent
-        dividers
+        dividers={!fullBleedContent}
         sx={{
           minWidth: 0,
           overscrollBehavior: "contain",

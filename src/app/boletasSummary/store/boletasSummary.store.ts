@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { toast } from "@/shared/ui/toast";
 import type {
   BoletaSummaryConsultPayload,
   BoletaSummaryConsultResponse,
@@ -991,6 +992,9 @@ export const useBoletasSummaryStore = create<BoletasSummaryState>((set) => ({
         method: "GET",
         fallback: null,
       });
+      if (!Array.isArray(response) && (response === null || (typeof response === "object" && "isAxiosError" in response))) {
+        throw new Error("No se pudieron cargar los resúmenes enviados.");
+      }
       const mergedRows = parseSentSummariesResponse(response);
 
       const dedupMap = new Map<string, BoletaSummarySentRecord>();
@@ -1014,7 +1018,8 @@ export const useBoletasSummaryStore = create<BoletasSummaryState>((set) => ({
       set({ sentSummaries: rows, sentSummariesLoading: false });
     } catch (error) {
       console.error("Error al listar resúmenes enviados", error);
-      set({ sentSummaries: [], sentSummariesLoading: false });
+      toast.error("No se pudieron cargar los resúmenes enviados. Intenta nuevamente.");
+      set({ sentSummariesLoading: false });
     }
   },
   fetchNextSummarySequence: async (companyIdOverride) => {

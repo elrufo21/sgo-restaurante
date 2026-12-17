@@ -429,12 +429,13 @@ export default function BoletasSummaryPage() {
       const registroBdMensaje =
         safeTrim(response.registro_bd?.mensaje) ||
         safeTrim(response.registro_bd?.resultado);
-      const sentRangeFrom = `${todayIso.slice(0, 8)}01`;
+      const monthStart = `${todayIso.slice(0, 8)}01`;
+      const sentRangeFrom = referenceDateIso < monthStart ? referenceDateIso : monthStart;
       const sentRangeTo = todayIso;
       if (ticket && code) {
         toast.success(`${successPrefix}. Ticket: ${ticket}. Código: ${code}`);
       } else if (ticket) {
-        toast.success(`${successPrefix}. Ticket: ${ticket}`);
+        toast.success(`${successPrefix}. Ticket: ${ticket}. Consulta el resultado de SUNAT.`);
       } else if (code) {
         toast.success(`${successPrefix}. Código SUNAT: ${code}`);
       } else {

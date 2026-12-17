@@ -46,6 +46,7 @@ import { usePosCartDraftPersistence } from "@/app/pos/hooks/usePosCartDraftPersi
 import type { Product } from "@/app/products/types/product";
 import type { PosCartItem } from "@/app/pos/types/pos";
 import type { Client } from "@/app/customers/types/customer";
+import { calculateSalePaymentTotals } from "@/shared/helpers/salePaymentTotals";
 import { toast } from "@/shared/ui/toast";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
@@ -163,6 +164,7 @@ type PosPaymentFormValues = PosPaymentDraft & {
   otherDocument: string;
   customerPhone: string;
   deliveryAddress: string;
+  movementCost: string;
 };
 
 type PosCatalogProduct = Product & {
@@ -938,6 +940,7 @@ const POSPage = () => {
       otherDocument: "",
       customerPhone: "",
       deliveryAddress: "",
+      movementCost: "",
     },
   });
   const {
@@ -954,6 +957,7 @@ const POSPage = () => {
   const nroOperacion = watch("nroOperacion");
   const paymentDeposit = watch("paymentDeposit");
   const paymentCash = watch("paymentCash");
+  const movementCost = watch("movementCost");
   const location = useLocation();
   selectedMesaOrderIdRef.current = selectedMesaOrderId;
   selectedMesaRef.current =
@@ -1024,12 +1028,9 @@ const POSPage = () => {
   const requiresBankSelection =
     Boolean(paymentMethod) &&
     !["EFECTIVO", "(SELECCIONE)", "-"].includes(paymentMethod);
-  const requiresOperationNumber = ["DEPOSITO", "YAPE/DEPOSITO"].includes(
-    paymentMethod,
-  );
   const isMixedCashPayment =
     paymentMethod.includes("/") && paymentMethod.includes("EFECTIVO");
-  const automaticBank = ["YAPE", "YAPE/EFECTIVO", "TARJETA"].includes(
+  const automaticBank = ["YAPE", "YAPE/EFECTIVO"].includes(
     paymentMethod,
   )
     ? "BCP"
@@ -1055,10 +1056,6 @@ const POSPage = () => {
         gravada: subtotalWithoutIgv,
         igv: 0,
         documentTotal: subtotalWithoutIgv,
-        cardAdditional:
-          paymentMethod === "TARJETA"
-            ? roundCurrency(subtotalWithoutIgv * 0.05)
-            : 0,
       };
     }
 
@@ -1078,13 +1075,22 @@ const POSPage = () => {
       gravada: roundCurrency(summary.subtotalWithoutIgv),
       igv: roundCurrency(summary.igv),
       documentTotal,
-      cardAdditional:
-        paymentMethod === "TARJETA" ? roundCurrency(documentTotal * 0.05) : 0,
     };
-  }, [isProforma, items, paymentMethod, totals.total, tasaIgv]);
+  }, [isProforma, items, totals.total, tasaIgv]);
+  const mobility = roundCurrency(Math.max(0, Number(movementCost) || 0));
+  const paymentTotals = calculateSalePaymentTotals({
+    productsTotal: fiscalSummary.documentTotal,
+    mobility,
+    isCard: paymentMethod === "TARJETA",
+    isProforma,
+    taxRate: tasaIgv ?? 18,
+  });
+  const adicionalTarjeta = paymentTotals.cardAdditional;
+  const totalDocumento = paymentTotals.total;
+  const subtotalConMovilidad = paymentTotals.subtotal;
   const totalAPagar = isReadOnly
     ? viewTotal
-    : roundCurrency(fiscalSummary.documentTotal + fiscalSummary.cardAdditional);
+    : totalDocumento;
 
   useEffect(() => {
     const selectedClient = clients.find(
@@ -1201,8 +1207,7 @@ const POSPage = () => {
       return;
     const general = clients.find(
       (client) =>
-        isGeneralClient(client) &&
-        /^0{8}$/.test(normalizeText(client.dni)),
+        isGeneralClient(client) && /^0{8}$/.test(normalizeText(client.dni)),
     );
     if (!general) return;
     setPaymentFormValue("clienteId", general.id, { shouldDirty: false });
@@ -1232,20 +1237,6 @@ const POSPage = () => {
     setPaymentFormValue("customerId", "", { shouldDirty: true });
     setPaymentFormValue("deliveryAddress", "", { shouldDirty: true });
   }, [clients, clienteId, docTypeCode, isReadOnly, setPaymentFormValue]);
-
-  useEffect(() => {
-    if (
-      !isReadOnly &&
-      !requiresOperationNumber &&
-      normalizeText(getPaymentFormValues("nroOperacion"))
-    )
-      setPaymentFormValue("nroOperacion", "", { shouldDirty: false });
-  }, [
-    requiresOperationNumber,
-    isReadOnly,
-    getPaymentFormValues,
-    setPaymentFormValue,
-  ]);
 
   useEffect(() => {
     if (!isReadOnly) return;
@@ -1326,6 +1317,7 @@ const POSPage = () => {
           ),
           customerPhone: normalizeText(header.notaTelefono),
           deliveryAddress: normalizeText(header.notaDireccion),
+          movementCost: normalizeText(header.notaMovilidad),
         });
       } catch (error) {
         if (active)
@@ -1866,11 +1858,6 @@ const POSPage = () => {
       }
     }
 
-    if (requiresOperationNumber && !normalizeText(paymentDraft.nroOperacion)) {
-      toast.error("Ingresa N° de operación.");
-      return false;
-    }
-
     return true;
   };
 
@@ -1956,6 +1943,10 @@ const POSPage = () => {
       paymentPanelRef.current?.scrollIntoView({ block: "nearest" });
       return;
     }
+    if (movementCost.trim() && (!Number.isFinite(Number(movementCost)) || Number(movementCost) < 0)) {
+      toast.error("Ingresa un monto de movilidad válido.");
+      return;
+    }
     const usuarioId = toPositiveInt(user?.id, 0);
     if (!usuarioId) {
       toast.error(
@@ -2028,7 +2019,6 @@ const POSPage = () => {
     }
 
     const now = new Date();
-    const cash = paymentDraft.paymentMethod === "EFECTIVO";
     const orderId = toPositiveInt(selectedMesaOrderId, 0);
     const nota = {
       notaId: 0,
@@ -2042,14 +2032,14 @@ const POSPage = () => {
       notaTelefono: normalizeText(getPaymentFormValues("customerPhone")),
       notaDias: 1,
       notaFechaPago: now.toISOString(),
-      notaSubtotal: monetary.subtotalWithoutIgv,
-      notaMovilidad: 0,
+      notaSubtotal: subtotalConMovilidad,
+      notaMovilidad: mobility,
       notaDescuento: 0,
-      notaTotal: monetary.totalWithIgv,
+      notaTotal: totalDocumento,
       notaAcuenta: 0,
-      notaSaldo: monetary.totalWithIgv,
-      notaAdicional: fiscalSummary.cardAdditional,
-      notaTarjeta: 0,
+      notaSaldo: totalDocumento,
+      notaAdicional: adicionalTarjeta,
+      notaTarjeta: paymentDraft.paymentMethod === "TARJETA" ? totalAPagar : 0,
       notaPagar: totalAPagar,
       notaEstado: "CANCELADO",
       companiaId: toPositiveInt(user?.companyId, 1),
@@ -2060,7 +2050,7 @@ const POSPage = () => {
       notaGanancia: 0,
       icbper: 0,
       entidadBancaria: paymentDraft.bankEntity || "-",
-      nroOperacion: requiresOperationNumber ? paymentDraft.nroOperacion : "",
+      nroOperacion: requiresBankSelection ? paymentDraft.nroOperacion : "",
       efectivo: Number(paymentCash) || 0,
       deposito: Number(paymentDeposit) || 0,
     };
@@ -2469,43 +2459,6 @@ const POSPage = () => {
 
   return (
     <div className="min-w-0 space-y-3">
-      {!isReadOnly && selectedMesaOrderId && mesaNeedsRefresh && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"
-        >
-          <span>
-            El pedido seleccionado pudo cambiar. Actualízalo antes de cobrar;
-            los productos cargados se conservan hasta entonces.
-          </span>
-          <button
-            type="button"
-            disabled={
-              loadingMesaOrder ||
-              savingSale ||
-              !mesasReadyToCharge.some(
-                (mesa) => String(mesa.idOrden) === selectedMesaOrderId,
-              )
-            }
-            onClick={() => {
-              const mesa = mesasReadyToCharge.find(
-                (item) => String(item.idOrden) === selectedMesaOrderId,
-              );
-              if (mesa) void openMesaForPayment(mesa);
-            }}
-            className="rounded-md border border-amber-500 bg-white px-3 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Actualizar pedido
-          </button>
-          {!mesasReadyToCharge.some(
-            (mesa) => String(mesa.idOrden) === selectedMesaOrderId,
-          ) && (
-            <span>
-              La mesa ya no figura en la lista; selecciona otra o Para llevar.
-            </span>
-          )}
-        </div>
-      )}
       {isReadOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -3003,6 +2956,11 @@ const POSPage = () => {
                         name="paymentMethod"
                         label="Forma pago"
                         disabled={isReadOnly}
+                        onChange={(event) => {
+                          if (event.target.value === "TARJETA" && paymentMethod !== "TARJETA") {
+                            setPaymentFormValue("bankEntity", "(SELECCIONE)", { shouldDirty: true });
+                          }
+                        }}
                         onChange={() =>
                           setPaymentFormValue("paymentDeposit", "")
                         }
@@ -3070,9 +3028,10 @@ const POSPage = () => {
                       />
                       <HookFormInput
                         name="nroOperacion"
-                        label="Nro Operación"
+                        label="Nro Operación (opcional)"
                         placeholder="Número"
-                        disabled={isReadOnly || !requiresOperationNumber}
+                        maxLength={120}
+                        disabled={isReadOnly || !requiresBankSelection}
                       />
                       <HookFormInput
                         name="paymentDeposit"
@@ -3193,7 +3152,9 @@ const POSPage = () => {
                       label="Teléfono"
                       type="tel"
                       disabled={
-                        isReadOnly || !selectedClient || isGeneralClient(selectedClient)
+                        isReadOnly ||
+                        !selectedClient ||
+                        isGeneralClient(selectedClient)
                       }
                     />
                     <HookFormInput
@@ -3202,6 +3163,24 @@ const POSPage = () => {
                       placeholder="Dirección para delivery"
                       disabled={isReadOnly}
                     />
+                    {!isReadOnly && (
+                      <div className="space-y-2 border-t border-slate-100 pt-3">
+                        <HookFormInput
+                          name="movementCost"
+                          label="Movilidad (S/)"
+                          type="number"
+                          min={0}
+                          step="0.01"
+                        />
+                        <div aria-label="Totales de la venta" className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                          <div className="flex justify-between gap-3"><span>Subtotal (sin IGV)</span><span>S/ {formatMoney(subtotalConMovilidad)}</span></div>
+                          {!isProforma && <div className="flex justify-between gap-3"><span>IGV ({tasaIgv ?? "—"} %)</span><span>S/ {formatMoney(paymentTotals.igv)}</span></div>}
+                          <div className="flex justify-between gap-3"><span>Movilidad incluida</span><span>S/ {formatMoney(mobility)}</span></div>
+                          {paymentMethod === "TARJETA" && <div className="flex justify-between gap-3"><span>Adicional tarjeta incluido (5 %)</span><span>S/ {formatMoney(adicionalTarjeta)}</span></div>}
+                          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900"><span>Total a pagar</span><span>S/ {formatMoney(totalAPagar)}</span></div>
+                        </div>
+                      </div>
+                    )}
                   </HookForm>
                 </div>
               </aside>
