@@ -197,7 +197,6 @@ function CombineDialogContent({
   onExecute,
   onClose,
 }: CombineDialogContentProps) {
-  const [candidateId, setCandidateId] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const selectedMesas = useMemo(
@@ -205,20 +204,18 @@ function CombineDialogContent({
     [mesas, selectedIds],
   );
 
-  const handleAdd = () => {
-    const parsed = toPositiveInteger(candidateId);
+  const handleAdd = (value: string) => {
+    const parsed = toPositiveInteger(value);
     if (!parsed) return;
     setSelectedIds((previous) =>
       previous.includes(parsed) ? previous : [...previous, parsed],
     );
-    setCandidateId("");
   };
 
   const handleRemoveLast = () => {
     setSelectedIds((previous) =>
       previous.slice(0, Math.max(0, previous.length - 1)),
     );
-    setCandidateId("");
   };
 
   const handleExecute = () => {
@@ -251,25 +248,17 @@ function CombineDialogContent({
             </span>
             <div className="flex gap-2">
               <select
-                value={candidateId}
-                onChange={(event) => setCandidateId(event.target.value)}
+                value=""
+                onChange={(event) => handleAdd(event.target.value)}
                 className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-800 outline-none ring-[#96312a]/20 transition focus:border-[#96312a] focus:ring-2"
               >
                 <option value="">Seleccionar</option>
-                {mesas.map((mesa) => (
+                {mesas.filter((mesa) => !selectedIds.includes(mesa.idMesa)).map((mesa) => (
                     <option key={mesa.idMesa} value={mesa.idMesa}>
                       {mesa.nombre}
                     </option>
                   ))}
               </select>
-              <button
-                type="button"
-                onClick={handleAdd}
-                disabled={mesas.length === 0}
-                className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                Agregar
-              </button>
             </div>
           </label>
 
