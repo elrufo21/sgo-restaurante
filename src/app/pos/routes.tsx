@@ -7,7 +7,7 @@ const loadPaymentPage = async () => ({
 export default [
   {
     path: "pos",
-    element: <POSPage />,
+    element: <POSPage key="pos-sale" />,
     handle: {
       breadcrumb: [{ label: "POS" }],
     },

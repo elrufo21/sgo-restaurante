@@ -63,7 +63,7 @@ export default [
   // Punto de venta
   {
     path: "sales/pos",
-    element: <POSPage />,
+    element: <POSPage key="pos-sale" />,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
@@ -154,7 +154,7 @@ export default [
   },
   {
     path: "sales/order_notes/:notaId/view",
-    element: <POSPage />,
+    element: <POSPage key="pos-note-view" />,
     handle: {
       breadcrumb: [
         { label: "Ventas", to: "/sales" },
