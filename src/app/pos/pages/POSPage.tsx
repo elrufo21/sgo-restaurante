@@ -2886,37 +2886,6 @@ const POSPage = () => {
                         </tbody>
                       </table>
                     </div>
-                    <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 py-2">
-                      <div
-                        aria-label="Resumen del pago"
-                        className="grid w-full grid-cols-3 overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-auto sm:min-w-[27rem]"
-                      >
-                        <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
-                          <div className="text-xs font-semibold uppercase text-slate-500">
-                            Efectivo
-                          </div>
-                          <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">
-                            {formatMoney(Number(paymentCash) || 0)}
-                          </div>
-                        </div>
-                        <div className="min-w-0 border-r border-slate-100 px-3 py-2 text-right sm:px-4">
-                          <div className="text-xs font-semibold uppercase text-slate-500">
-                            Depósito
-                          </div>
-                          <div className="break-words text-lg font-semibold tabular-nums text-slate-700 sm:text-xl">
-                            {formatMoney(Number(paymentDeposit) || 0)}
-                          </div>
-                        </div>
-                        <div className="min-w-0 px-3 py-2 text-right sm:px-4">
-                          <div className="text-xs font-semibold uppercase text-slate-500">
-                            Total
-                          </div>
-                          <div className="break-words text-lg font-semibold tabular-nums text-slate-900 sm:text-xl">
-                            {formatMoney(totalAPagar)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
                   </section>
                 )}
               </div>
