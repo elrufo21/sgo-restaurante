@@ -28,6 +28,8 @@ export type TicketDocumentProps = {
   paymentCondition?: string;
   summary?: {
     operacionGravada?: number;
+    movilidad?: number;
+    cardAdditional?: number;
     descuento?: number;
     showDiscount?: boolean;
     subtotal?: number;
@@ -238,6 +240,13 @@ const TicketDocument = (props: TicketDocumentProps) => {
     const n = Number(value);
     return (Number.isFinite(n) ? n : 0).toFixed(2);
   };
+  const quantity = (value: unknown) => {
+    const number = Number(value);
+    return (Number.isFinite(number) ? number : 0).toLocaleString("es-PE", {
+      useGrouping: false,
+      maximumFractionDigits: 4,
+    });
+  };
   const value = (v: unknown) => String(v ?? "").trim() || "-";
   const displayUnit = (unit: unknown) => {
     const code = String(unit ?? "").trim();
@@ -251,6 +260,10 @@ const TicketDocument = (props: TicketDocumentProps) => {
     : "-";
   const total = Number(summary?.total ?? totals?.total ?? 0);
   const discount = Number(summary?.descuento ?? 0);
+  const movement = Number(summary?.movilidad ?? 0);
+  const cardAdditional = Number(summary?.cardAdditional ?? 0);
+  const adjustment = (Number.isFinite(movement) ? Math.max(0, movement) : 0) +
+    (Number.isFinite(cardAdditional) ? Math.max(0, cardAdditional) : 0);
   const gravada = Number(summary?.operacionGravada ?? 0);
   const subtotal = Number(summary?.subtotal ?? gravada);
   const igv = Number(summary?.igv ?? 0);
@@ -278,9 +291,13 @@ const TicketDocument = (props: TicketDocumentProps) => {
     {info("VENDEDOR(A)", props.seller)}
     <View style={styles.tableHead} fixed><Text style={styles.qty}>Cant.</Text><Text style={styles.unit}>Uni</Text><Text style={{ width: "22%" }}>Descrip.</Text><Text style={styles.amount}>P. Uni</Text><Text style={styles.amount}>Importe</Text></View>
     {items.map((item, index) => <View key={`${item.productId}-${index}`} style={styles.item} wrap={false}>
-      <View style={styles.itemTop}><Text style={styles.qty}>{money(item.cantidad)}</Text><Text style={styles.unit}>{displayUnit(item.unidadMedida)}</Text><Text style={styles.desc}>{value(item.nombre)}</Text></View>
+      <View style={styles.itemTop}><Text style={styles.qty}>{quantity(item.cantidad)}</Text><Text style={styles.unit}>{displayUnit(item.unidadMedida)}</Text><Text style={styles.desc}>{value(item.nombre)}</Text></View>
       <View style={styles.moneyRow}><Text style={styles.amount}>{money(item.precio)}</Text><Text style={styles.amount}>{money(Number(item.precio) * Number(item.cantidad))}</Text></View>
     </View>)}
+    {docType !== "proforma" && adjustment > 0 && <View style={styles.item} wrap={false}>
+      <View style={styles.itemTop}><Text style={styles.qty}></Text><Text style={styles.unit}></Text><Text style={styles.desc}>MV/CT/DS</Text></View>
+      <View style={styles.moneyRow}><Text style={styles.amount}></Text><Text style={styles.amount}>{money(adjustment)}</Text></View>
+    </View>}
     <Text style={styles.itemCount}>Items: {items.length}</Text>
     {docType !== "proforma" && !consultationCopy && <>
       {totalRow("OP GRAVADA.", gravada)}{totalRow("DESCUENTO.", discount)}{totalRow("SUB TOTAL.", subtotal)}

@@ -27,17 +27,16 @@ const UserEdit = () => {
     }
   }, [users, id]);
 
-  if (!form) return <div>Cargando empleado...</div>;
+  if (!form) return <div>Cargando usuario...</div>;
 
   const handleSave = async (data: Omit<User, "id">) => {
     const updated = await updateUser(Number(id), data);
-    console.log("updated", updated);
     if (!updated) {
       toast.error("No se pudo guardar el usuario.");
       return false;
     }
 
-    toast.success("Empleado guardado correctamente");
+    toast.success("Usuario guardado correctamente");
     navigate("/maintenance/users");
     return true;
   };
@@ -54,7 +53,7 @@ const UserEdit = () => {
             toast.error("No se pudo eliminar el usuario.");
             return;
           }
-          toast.success("Empleado eliminado correctamente");
+          toast.success("Usuario eliminado correctamente");
           navigate("/maintenance/users");
         } catch (error) {
           console.error("Error eliminando usuario", error);

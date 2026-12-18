@@ -399,12 +399,17 @@ const mapSavedSaleItems = (
   const isProforma = normalizeText(header.notaDocu)
     .toUpperCase()
     .includes("PROFORMA");
+  const productsTotal = roundCurrency(
+    documentTotal - (Number(header.notaMovilidad) || 0) -
+      (Number(header.notaAdicional) || 0) + (Number(header.notaDescuento) || 0) -
+      (Number(header.icbper) || 0),
+  );
   if (
     !isProforma &&
-    documentTotal > 0 &&
-    Math.abs(roundCurrency(detailTotal * historicalFactor) - documentTotal) <=
+    productsTotal > 0 &&
+    Math.abs(roundCurrency(detailTotal * historicalFactor) - productsTotal) <=
       0.05 &&
-    Math.abs(roundCurrency(detailTotal) - documentTotal) > 0.05
+    Math.abs(roundCurrency(detailTotal) - productsTotal) > 0.05
   )
     mapped.forEach((item) => {
       item.precio = roundCurrency(item.precio * historicalFactor);
@@ -473,6 +478,8 @@ const buildSavedSaleTicket = (
     },
     summary: {
       operacionGravada: subtotal,
+      movilidad: Number(header.notaMovilidad ?? 0) || 0,
+      cardAdditional: Number(header.notaAdicional ?? 0) || 0,
       descuento: Number(header.notaDescuento ?? 0) || 0,
       subtotal,
       igv,
@@ -2279,7 +2286,7 @@ const POSPage = () => {
       content: (
         <CustomerDialogContent
           onSelectClient={(client) => {
-            selectClient(client);
+            if (!isReadOnly) selectClient(client);
             closeDialog();
           }}
           onCreateClient={async (data) => {
@@ -2288,7 +2295,7 @@ const POSPage = () => {
               toast.error(result.error ?? "No se pudo crear el cliente.");
               return false;
             }
-            selectClient(result.client);
+            if (!isReadOnly) selectClient(result.client);
             closeDialog();
             toast.success("Cliente creado correctamente.");
             return true;
@@ -2302,7 +2309,7 @@ const POSPage = () => {
             const updated = useClientsStore
               .getState()
               .clients.find((item) => item.id === client.id);
-            if (updated) selectClient(updated);
+            if (updated && !isReadOnly) selectClient(updated);
             closeDialog();
             toast.success("Cliente actualizado correctamente.");
             return true;
@@ -2315,7 +2322,7 @@ const POSPage = () => {
               );
               return false;
             }
-            if (getPaymentFormValues("clienteId") === client.id) {
+            if (!isReadOnly && getPaymentFormValues("clienteId") === client.id) {
               setPaymentFormValue("clienteId", null);
               setPaymentFormValue("customerName", "");
               setPaymentFormValue("customerId", "");
@@ -2511,7 +2518,7 @@ const POSPage = () => {
         </p>
       )}
         <fieldset
-          disabled={savingSale || isReadOnly || loadingView}
+          disabled={savingSale || loadingView}
           className="min-w-0 space-y-6"
         >
           <section className="space-y-4">
@@ -2935,16 +2942,14 @@ const POSPage = () => {
                           }}
                         />
                       )}
-                      {!isReadOnly && (
-                        <button
-                          type="button"
-                          className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
-                          onClick={handleOpenCreateClientModal}
-                        >
-                          <UserPlus className="h-4 w-4" />
-                          Agregar
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                        onClick={handleOpenCreateClientModal}
+                      >
+                        <UserPlus className="h-4 w-4" />
+                        Agregar
+                      </button>
                     </div>
                     <HookFormAutocomplete
                       name="customerName"

@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
 import type { User } from "../../employees/store/employees.store";
 import { toast } from "@/shared/ui/toast";
 export type { User } from "../../employees/store/employees.store";
@@ -123,13 +124,7 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         estado && estado.trim() !== ""
           ? `?estado=${encodeURIComponent(estado)}`
           : "";
-      const response = await apiRequest<unknown[]>({
-        url: `${API_BASE_URL}/UsuariosCrud/list${query}`,
-        method: "GET",
-        fallback: [],
-      });
-
-      const parsed = Array.isArray(response) ? response : [];
+      const parsed = await fetchAllPages<unknown>(`${API_BASE_URL}/UsuariosCrud/list${query}`);
       set({ users: parsed.map(mapApiToUser) });
     } catch (err) {
       console.error("Error loading users", err);
@@ -160,7 +155,7 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         return false;
       }
 
-      if (created === null || created === false) {
+      if (typeof created !== "number" || created <= 0) {
         return false;
       }
 
@@ -194,7 +189,7 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         return false;
       }
 
-      if (updated === null || updated === false) {
+      if (updated !== true) {
         return false;
       }
 
@@ -219,7 +214,7 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         fallback: null,
       });
 
-      if (result === false) {
+      if (result !== true) {
         return false;
       }
 

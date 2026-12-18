@@ -1,5 +1,5 @@
 import type { Provider } from "@/app/maintenance/types/maintenance";
-import { apiRequest } from "@/shared/helpers/apiRequest";
+import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
 import { buildApiUrl } from "@/shared/config/api";
 
 export const providersQueryKey = ["providers"] as const;
@@ -23,14 +23,10 @@ export const fetchProvidersApi = async (
     estado && estado.trim() !== ""
       ? `?estado=${encodeURIComponent(estado)}`
       : "";
-  const response = await apiRequest<ProviderApiResponse[]>({
-    url: `${buildApiUrl("/Proveedor/list")}${query}`,
-    method: "GET",
-    fallback: [],
-  });
+  const response = await fetchAllPages<ProviderApiResponse>(`${buildApiUrl("/Proveedor/list")}${query}`);
 
   return (
-    response?.map((item) => ({
+    response.map((item) => ({
       id: Number(item.proveedorId ?? (item as any).id ?? 0),
       razon: String(item.proveedorRazon ?? (item as any).proveedorRazon ?? (item as any).nombre ?? ""),
       ruc: String(item.proveedorRuc ?? ""),
@@ -45,6 +41,6 @@ export const fetchProvidersApi = async (
         (item as any).proveedorImagen || (item as any).imagen
           ? [String((item as any).proveedorImagen ?? (item as any).imagen)]
           : [],
-    })) ?? []
+    }))
   );
 };

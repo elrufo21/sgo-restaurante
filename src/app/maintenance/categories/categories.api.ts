@@ -5,10 +5,14 @@ import { buildApiUrl } from "@/shared/config/api";
 export const categoriesQueryKey = ["categories"] as const;
 
 export const fetchCategoriesApi = async (): Promise<Category[]> => {
-  const response = await apiRequest<Category[]>({
-    url: buildApiUrl("/Linea/list"),
-    method: "GET",
-    fallback: [],
-  });
-  return response ?? [];
+  const items: Category[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = await apiRequest<Category[]>({
+      url: buildApiUrl(`/Linea/list?page=${page}&pageSize=100`),
+      method: "GET",
+    });
+    if (!Array.isArray(response)) throw new Error("No se pudieron cargar las categorías.");
+    items.push(...response);
+    if (response.length < 100) return items;
+  }
 };

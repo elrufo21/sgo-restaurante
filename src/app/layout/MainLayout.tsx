@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Wallet,
   ReceiptText,
+  Wrench,
   Settings,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -461,6 +462,11 @@ export default function MainLayout() {
       label: "Resumen de boletas",
       to: "/sales/boletas_summary",
       icon: <ReceiptText size={18} />,
+    },
+    {
+      label: "Mantenimiento",
+      to: "/maintenance",
+      icon: <Wrench size={18} />,
     },
     {
       label: "Configuración",

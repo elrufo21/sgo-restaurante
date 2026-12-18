@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
 import { buildApiUrl } from "@/shared/config/api";
 import { queryClient } from "@/shared/queryClient";
 import type { Employee, Personal } from "@/app/maintenance/employees/types/employees";
@@ -98,7 +99,7 @@ const buildPersonalFormData = (
   return { formData, payload };
 };
 
-export const useEmployeesStore = create<EmployeesState>((set) => ({
+export const useEmployeesStore = create<EmployeesState>((set, get) => ({
   employees: [],
   loading: false,
 
@@ -106,18 +107,13 @@ export const useEmployeesStore = create<EmployeesState>((set) => ({
     set({ loading: true });
     try {
       const response = await queryClient.fetchQuery({
-        queryKey: employeesQueryKey,
+        queryKey: [...employeesQueryKey, estado],
         queryFn: async () => {
           const query =
             estado && estado.trim() !== ""
               ? `?estado=${encodeURIComponent(estado)}`
               : "";
-          const data = await apiRequest<Personal[]>({
-            url: `${buildApiUrl("/Personal/list")}${query}`,
-            method: "GET",
-            fallback: [],
-          });
-          return data ?? [];
+          return fetchAllPages<Personal>(`${buildApiUrl("/Personal/list")}${query}`);
         },
       });
       set({
@@ -131,54 +127,34 @@ export const useEmployeesStore = create<EmployeesState>((set) => ({
   },
 
   addEmployee: async (employee) => {
-    const { formData, payload } = buildPersonalFormData(employee, 0);
+    const { formData } = buildPersonalFormData(employee, 0);
 
-    const created = await apiRequest<Personal>({
+    const created = await apiRequest<unknown>({
       url: buildApiUrl("/Personal/registerpersonal"),
       method: "POST",
       data: formData,
-      fallback: { ...payload, personalId: Date.now() },
+      fallback: null,
     });
 
-    if (
-      typeof created === "string" &&
-      created.toLowerCase().includes("existe dni")
-    ) {
-      return false;
-    }
-
-    set((state) => ({
-      employees: [...state.employees, mapApiToEmployee(created ?? payload)],
-    }));
+    if (typeof created !== "string" || created.trim().toLowerCase() !== "true") return false;
     await queryClient.invalidateQueries({ queryKey: employeesQueryKey });
+    await get().fetchEmployees();
     return true;
   },
 
   updateEmployee: async (id, data) => {
-    const { formData, payload } = buildPersonalFormData(data, id);
+    const { formData } = buildPersonalFormData(data, id);
 
-    const updated = await apiRequest<Personal>({
+    const updated = await apiRequest<unknown>({
       url: buildApiUrl("/Personal/registerpersonal"),
       method: "POST",
       data: formData,
-      fallback: { ...payload },
+      fallback: null,
     });
 
-    if (
-      typeof updated === "string" &&
-      updated.toLowerCase().includes("existe dni")
-    ) {
-      return false;
-    }
-
-    set((state) => ({
-      employees: state.employees.map((e) =>
-        String(e.personalId) === String(id)
-          ? mapApiToEmployee(updated ?? payload)
-          : e
-      ),
-    }));
+    if (typeof updated !== "string" || updated.trim().toLowerCase() !== "true") return false;
     await queryClient.invalidateQueries({ queryKey: employeesQueryKey });
+    await get().fetchEmployees();
     return true;
   },
 
@@ -194,7 +170,7 @@ export const useEmployeesStore = create<EmployeesState>((set) => ({
       fallback: null,
     });
 
-    if (result === false || (result as any)?.status === 500) {
+    if (result !== true) {
       return false;
     }
 

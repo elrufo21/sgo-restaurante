@@ -142,7 +142,7 @@ export const saveHolidayApi = async (
     motivo: payload.motivo,
   };
 
-  const response = await apiRequest<HolidayApiResponse | string>({
+  const response = await apiRequest<HolidayApiResponse | string | number>({
     url: `${ENDPOINT}/register`,
     method: "POST",
     data: body,
@@ -152,15 +152,24 @@ export const saveHolidayApi = async (
         "Content-Type": "application/json",
       },
     },
-    fallback: body as HolidayApiResponse,
+    fallback: null,
   });
 
+  if (response == null || (typeof response === "object" && "isAxiosError" in response)) {
+    return { error: "No se pudo guardar el feriado." };
+  }
+  if (typeof response === "number") {
+    return response > 0 ? mapHoliday({ ...body, idFeriado: response }) : { error: "No se pudo guardar el feriado." };
+  }
   if (typeof response === "string") {
     const upper = response.toUpperCase();
     if (upper.includes("EXISTE_FECHA") || upper.includes("EXISTE FERIADO")) {
       return { error: "EXISTE_FERIADO" };
     }
-    return mapHoliday({ ...body, idFeriado: payload.id ?? 0 });
+    const id = Number(response.trim());
+    return Number.isFinite(id) && id > 0
+      ? mapHoliday({ ...body, idFeriado: id })
+      : { error: "No se pudo guardar el feriado." };
   }
 
   return mapHoliday(response ?? { ...body, idFeriado: payload.id ?? 0 });
@@ -179,5 +188,5 @@ export const deleteHolidayApi = async (id: number) => {
     fallback: null,
   });
 
-  return Boolean(response);
+  return response === true;
 };

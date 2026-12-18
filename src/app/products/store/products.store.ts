@@ -148,7 +148,7 @@ const normalizeEstado = (value: unknown): Product["estado"] => {
     .trim()
     .toLowerCase();
 
-  if (normalized === "INACTIVO") return "INACTIVO";
+  if (normalized === "inactivo" || normalized === "descontinuado") return "INACTIVO";
   if (normalized === "archivado") return "archivado";
   return "ACTIVO";
 };
@@ -598,10 +598,10 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
         url: `${baseUrl}/register`,
         method: "POST",
         data: formData,
-        fallback: payload,
+        fallback: null,
       });
 
-      if (isAxiosLikeError(created)) {
+      if (created == null || isAxiosLikeError(created) || (typeof created === "string" && created.trim().toLowerCase() === "error")) {
         return false;
       }
 
@@ -629,10 +629,10 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
         url: `${baseUrl}/register`,
         method: "POST",
         data: formData,
-        fallback: payload,
+        fallback: null,
       });
 
-      if (isAxiosLikeError(updated)) {
+      if (updated == null || isAxiosLikeError(updated) || (typeof updated === "string" && updated.trim().toLowerCase() === "error")) {
         return false;
       }
 
@@ -660,9 +660,10 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
         url: `${baseUrl}/${id}`,
         method: "DELETE",
         config: { headers: { Accept: "*/*" } },
-        fallback: true,
+        fallback: null,
       });
 
+      if (result !== true) return false;
       set((state) => ({
         products: state.products.filter((p) => p.id !== id),
       }));

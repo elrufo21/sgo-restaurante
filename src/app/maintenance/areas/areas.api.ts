@@ -10,19 +10,17 @@ type AreaApiResponse = {
 };
 
 export const fetchAreasApi = async (): Promise<Area[]> => {
-  const response = await apiRequest<
-    | AreaApiResponse[]
-    | { id?: string | number; nombre?: string; areaId?: number; areaNombre?: string }[]
-  >({
-    url: buildApiUrl("/Area/list"),
-    method: "GET",
-    fallback: [],
-  });
-
-  return (
-    response?.map((item: any) => ({
+  const items: Area[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = await apiRequest<AreaApiResponse[]>({
+      url: buildApiUrl(`/Area/list?page=${page}&pageSize=100`),
+      method: "GET",
+    });
+    if (!Array.isArray(response)) throw new Error("No se pudieron cargar las áreas.");
+    items.push(...response.map((item: any) => ({
       id: item.id ?? item.areaId,
       area: item.nombre ?? item.areaNombre ?? "",
-    })) ?? []
-  );
+    })));
+    if (response.length < 100) return items;
+  }
 };

@@ -9,6 +9,7 @@ import type {
   BankEntity,
 } from "@/app/maintenance/types/maintenance";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
 import { toast } from "@/shared/ui/toast";
 import { queryClient } from "@/shared/queryClient";
 import {
@@ -60,6 +61,13 @@ const isDuplicateHoliday = (result: unknown) => {
     normalized.includes("existe_fecha")
   );
 };
+
+const isFailedMaintenanceResponse = (result: unknown) =>
+  result == null || result === false ||
+  (typeof result === "string" && ["error", "false"].includes(result.trim().toLowerCase())) ||
+  (typeof result === "object" && result !== null &&
+    (("isAxiosError" in result && result.isAxiosError === true) ||
+     ("ok" in result && result.ok === false)));
 
 const isDuplicateCategoryResponse = (result: unknown) =>
   typeof result === "string" && result.toLowerCase().includes("existe");
@@ -155,8 +163,8 @@ interface MaintenanceState {
   updateArea: (id: number, data: Partial<Area>) => Promise<boolean>;
   deleteArea: (id: number) => Promise<boolean>;
 
-  addComputer: (data: Omit<Computer, "id">) => Promise<void>;
-  updateComputer: (id: number, data: Partial<Computer>) => Promise<void>;
+  addComputer: (data: Omit<Computer, "id">) => Promise<boolean>;
+  updateComputer: (id: number, data: Partial<Computer>) => Promise<boolean>;
   deleteComputer: (id: number) => Promise<boolean>;
 
   addProvider: (
@@ -175,8 +183,8 @@ interface MaintenanceState {
   fetchProviderAccounts: (providerId: number) => Promise<ProviderBankAccount[]>;
   deleteProvider: (id: number) => Promise<boolean>;
 
-  addHoliday: (data: Omit<Holiday, "id">) => Promise<void>;
-  updateHoliday: (id: number, data: Partial<Holiday>) => Promise<void>;
+  addHoliday: (data: Omit<Holiday, "id">) => Promise<boolean>;
+  updateHoliday: (id: number, data: Partial<Holiday>) => Promise<boolean>;
   deleteHoliday: (id: number) => Promise<boolean>;
 }
 
@@ -185,9 +193,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
     providerId: number | undefined,
     accounts?: ProviderBankAccount[]
   ): Promise<boolean> => {
-    if (!providerId || !accounts?.length) return true;
+    if (!accounts?.length) return true;
     const accountsToSend = accounts.filter((a) => a.action);
     if (!accountsToSend.length) return true;
+    if (!providerId) {
+      toast.error("El proveedor se guardó, pero no se pudo identificar para guardar sus cuentas. Actualiza la lista y edítalo.");
+      return false;
+    }
     for (const account of accountsToSend) {
       const payload = {
         cuentaId: account.cuentaId ?? 0,
@@ -206,8 +218,12 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           config: {
             headers: providerAccountHeaders,
           },
-          fallback: account,
+          fallback: null,
         });
+        if (isFailedMaintenanceResponse(created)) {
+          toast.error("No se pudo guardar la cuenta bancaria.");
+          return false;
+        }
         if (
           typeof created === "string" &&
           created.toLowerCase().includes("existe cuenta")
@@ -223,8 +239,12 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           config: {
             headers: providerAccountHeaders,
           },
-          fallback: account,
+          fallback: null,
         });
+        if (isFailedMaintenanceResponse(updated)) {
+          toast.error("No se pudo actualizar la cuenta bancaria.");
+          return false;
+        }
         if (
           typeof updated === "string" &&
           updated.toLowerCase().includes("existe cuenta")
@@ -234,7 +254,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         }
       } else if (account.action === "d") {
         if (!account.cuentaId) continue;
-        await apiRequest({
+        const deleted = await apiRequest({
           url: `${API_BASE_URL}/Proveedor/cuentas/${account.cuentaId}`,
           method: "DELETE",
           config: {
@@ -242,8 +262,12 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
               Accept: "*/*",
             },
           },
-          fallback: account,
+          fallback: null,
         });
+        if (deleted !== true) {
+          toast.error("No se pudo eliminar la cuenta bancaria.");
+          return false;
+        }
       }
     }
     return true;
@@ -252,17 +276,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
   const fetchProviderAccountsFn = async (
     providerId: number
   ): Promise<ProviderBankAccount[]> => {
-    const response = await apiRequest<any[]>({
-      url: `${API_BASE_URL}/Proveedor/${providerId}/cuentas`,
-      method: "GET",
-      config: {
-        headers: {
-          Accept: "text/plain",
-        },
-      },
-      fallback: [],
-    });
-    if (!Array.isArray(response)) return [];
+    const response = await fetchAllPages<unknown>(`${API_BASE_URL}/Proveedor/${providerId}/cuentas`);
     return response.map((item) => mapProviderAccount(item, providerId));
   };
 
@@ -387,9 +401,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: fallbackCategory,
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(created)) {
+        toast.error("No se pudo guardar la categoría.");
+        return false;
+      }
       if (isDuplicateCategoryResponse(created)) {
         toast.error("Ya existe esa categoria");
         return false;
@@ -435,9 +453,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: fallbackCategory,
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(updated)) {
+        toast.error("No se pudo guardar la categoría.");
+        return false;
+      }
       if (isDuplicateCategoryResponse(updated)) {
         toast.error("Ya existe esa categoria");
         return false;
@@ -472,7 +494,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         },
         fallback: null,
       });
-      if (!result) {
+      if (isFailedMaintenanceResponse(result)) {
         return false;
       } else {
         set((state) => ({
@@ -505,9 +527,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: { ...data, id: Date.now() },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(created)) {
+        toast.error("No se pudo guardar el área.");
+        return false;
+      }
       if (
         typeof created === "string" &&
         created.toLowerCase().includes("existe")
@@ -527,10 +553,6 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           (created as any).nombre ?? (created as any).areaNombre ?? data.area;
         set((state) => ({
           areas: [...state.areas, { id: idValue, area: areaValue }],
-        }));
-      } else {
-        set((state) => ({
-          areas: [...state.areas, { ...data, id: Date.now() }],
         }));
       }
       await queryClient.invalidateQueries({ queryKey: areasQueryKey });
@@ -555,9 +577,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: { ...data, id },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(updated)) {
+        toast.error("No se pudo guardar el área.");
+        return false;
+      }
       if (
         typeof updated === "string" &&
         updated.toLowerCase().includes("existe")
@@ -568,7 +594,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
 
       set((state) => ({
         areas: state.areas.map((a) => {
-          if (a.id !== id) return a;
+          if (String(a.id) !== String(id)) return a;
           const hasUpdatedId =
             updated &&
             typeof updated === "object" &&
@@ -602,11 +628,11 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (!result) {
+      if (isFailedMaintenanceResponse(result)) {
         return false;
       }
 
-      set((state) => ({ areas: state.areas.filter((a) => a.id !== id) }));
+      set((state) => ({ areas: state.areas.filter((a) => String(a.id) !== String(id)) }));
       await queryClient.invalidateQueries({ queryKey: areasQueryKey });
       return true;
     },
@@ -640,9 +666,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: { ...data, id: Date.now() },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(created)) {
+        toast.error("No se pudo guardar el registro.");
+        return false;
+      }
       if (
         typeof created === "string" &&
         created.toLowerCase().includes("existe")
@@ -670,10 +700,6 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
               areaId: data.areaId ?? 0,
             },
           ],
-        }));
-      } else {
-        set((state) => ({
-          computers: [...state.computers, { ...data, id: Date.now() }],
         }));
       }
 
@@ -709,9 +735,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
             "Content-Type": "application/json",
           },
         },
-        fallback: { ...data, id },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(updated)) {
+        toast.error("No se pudo guardar el registro.");
+        return false;
+      }
       if (
         typeof updated === "string" &&
         updated.toLowerCase().includes("existe")
@@ -767,7 +797,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (!result) {
+      if (isFailedMaintenanceResponse(result)) {
         return false;
       }
 
@@ -811,7 +841,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       if (hasFile && requestData instanceof FormData) {
         Object.entries(payload).forEach(([key, value]) => {
           if (value === undefined) return;
-          requestData.append(key, value ?? "");
+          requestData.append(key, String(value ?? ""));
         });
         requestData.append("imagen", data.imageFile as File);
       }
@@ -821,9 +851,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         method: "POST",
         data: requestData as any,
         config: requestConfig,
-        fallback: { ...data, id: Date.now() },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(created)) {
+        toast.error("No se pudo guardar el registro.");
+        return false;
+      }
       if (
         typeof created === "string" &&
         created.toLowerCase().includes("existe") &&
@@ -839,7 +873,9 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         ("proveedorId" in (created as any) || "id" in (created as any));
       const providerId = hasCreatedId
         ? Number((created as any).id ?? (created as any).proveedorId)
-        : undefined;
+        : typeof created === "string" && /^\d+$/.test(created.trim())
+          ? Number(created.trim())
+          : undefined;
 
       if (data.cuentasBancarias?.length) {
         const okAccounts = await sendProviderAccounts(
@@ -878,9 +914,9 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
                 : [],
             cuentasBancarias: data.cuentasBancarias,
           }
-        : { ...data, id: Date.now(), images: [], imagen: null };
+        : providerId ? { ...data, id: providerId, images: [], imagen: null } : null;
 
-      set((state) => ({
+      if (mapped) set((state) => ({
         providers: [...state.providers, mapped as Provider],
       }));
 
@@ -922,7 +958,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       if (hasFile && requestData instanceof FormData) {
         Object.entries(payload).forEach(([key, value]) => {
           if (value === undefined) return;
-          requestData.append(key, value ?? "");
+          requestData.append(key, String(value ?? ""));
         });
         requestData.append("imagen", data.imageFile as File);
       }
@@ -932,9 +968,13 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         method: "POST",
         data: requestData as any,
         config: requestConfig,
-        fallback: { ...data, id },
+        fallback: null,
       });
 
+      if (isFailedMaintenanceResponse(updated)) {
+        toast.error("No se pudo guardar el registro.");
+        return false;
+      }
       if (
         typeof updated === "string" &&
         updated.toLowerCase().includes("existe") &&
@@ -1027,7 +1067,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (!result) {
+      if (isFailedMaintenanceResponse(result)) {
         return false;
       }
 
@@ -1047,6 +1087,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
 
       if (isDuplicateHoliday(created)) {
         toast.error("Esa fecha ya está registrada");
+        return false;
+      }
+      if ("error" in created) {
+        toast.error(created.error);
         return false;
       }
 
@@ -1070,6 +1114,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
 
       if (isDuplicateHoliday(updated)) {
         toast.error("Esa fecha ya está registrada");
+        return false;
+      }
+      if ("error" in updated) {
+        toast.error(updated.error);
         return false;
       }
 

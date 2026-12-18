@@ -52,7 +52,6 @@ export default function HolidayForm({
 
   const {
     reset,
-    handleSubmit,
     setFocus,
     watch,
     formState: { isSubmitting },
@@ -132,7 +131,7 @@ export default function HolidayForm({
             : "overflow-visible rounded-2xl shadow-xl"
         }`}
       >
-        <HookForm methods={formMethods} onSubmit={handleSubmit(handleSave)}>
+        <HookForm methods={formMethods} onSubmit={handleSave}>
           {!isModal && (
             <div className="sticky top-2 z-30 bg-[#B23636] text-white px-4 py-3 rounded-t-2xl flex items-center justify-between shadow-lg shadow-black/10">
               <div className="flex items-center gap-3">

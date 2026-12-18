@@ -1922,6 +1922,7 @@ const PaymentPage = () => {
       noteId: notaId,
       summary: {
         operacionGravada: Number(gravada.toFixed(2)),
+        cardAdditional: Number(notaAdicional.toFixed(2)),
         descuento: Number(descuento.toFixed(2)),
         showDiscount: applyDiscount,
         subtotal: Number(gravada.toFixed(2)),
@@ -1946,6 +1947,7 @@ const PaymentPage = () => {
     docTypeForTicket,
     documentNumber,
     notaId,
+    notaAdicional,
     paymentMethod,
     resolvedNotaUsuario,
     tasaIgv,

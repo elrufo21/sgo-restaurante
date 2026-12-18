@@ -1,5 +1,5 @@
 import type { Computer } from "@/app/maintenance/types/maintenance";
-import { apiRequest } from "@/shared/helpers/apiRequest";
+import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
 import { buildApiUrl } from "@/shared/config/api";
 
 export const computersQueryKey = ["computers"] as const;
@@ -15,14 +15,10 @@ type ComputerApiResponse = {
 };
 
 export const fetchComputersApi = async (): Promise<Computer[]> => {
-  const response = await apiRequest<ComputerApiResponse[]>({
-    url: buildApiUrl("/Maquina/list"),
-    method: "GET",
-    fallback: [],
-  });
+  const response = await fetchAllPages<ComputerApiResponse>(buildApiUrl("/Maquina/list"));
 
   return (
-    response?.map((item) => ({
+    response.map((item) => ({
       id: item.idMaquina ?? 0,
       maquina: item.nombreMaquina ?? "",
       registro: item.registro ?? "",
@@ -31,6 +27,6 @@ export const fetchComputersApi = async (): Promise<Computer[]> => {
       serieBoleta: item.serieBoleta ?? "",
       ticketera: (item as any).ticketera ?? item.tiketera ?? "",
       areaId: 0,
-    })) ?? []
+    }))
   );
 };

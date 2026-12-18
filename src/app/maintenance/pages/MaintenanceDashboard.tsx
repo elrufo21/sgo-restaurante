@@ -8,6 +8,7 @@ import {
   Building2,
   CalendarDays,
   Armchair,
+  Package,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 
@@ -15,6 +16,12 @@ export default function MaintenanceDashboard() {
   const navigate = useNavigate();
 
   const items = [
+    {
+      title: "Productos",
+      desc: "Administra el catálogo de productos.",
+      icon: <Package className="w-10 h-10 text-sky-600" />,
+      route: "/products",
+    },
     {
       title: "Categorías",
       desc: "Gestiona categorías y códigos SUNAT.",
@@ -67,14 +74,6 @@ export default function MaintenanceDashboard() {
 
   return (
     <div className="space-y-4 px-2 py-2 sm:px-1">
-      <section className="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-5">
-        <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-          Mantenimiento
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Gestiona configuraciones operativas y catalogos del sistema.
-        </p>
-      </section>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {items.map((item) => (
