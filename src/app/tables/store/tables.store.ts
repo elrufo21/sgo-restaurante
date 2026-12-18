@@ -370,22 +370,23 @@ export const useTablesStore = create<TablesState>()(
               100,
               Math.max(1, Math.trunc(Number(pageSize) || 50)),
             );
-            const query = new URLSearchParams({
-              page: String(safePage),
-              pageSize: String(safePageSize),
-            });
-
-            const response = await apiRequest<unknown>({
-              url: `${tablesBaseUrl}/list?${query.toString()}`,
-              method: "GET",
-              fallback: [],
-            });
-
-            if (isAxiosLikeError(response)) {
-              return false;
+            const allItems: ApiMesaItem[] = [];
+            let currentPage = safePage;
+            while (true) {
+              const query = new URLSearchParams({ page: String(currentPage), pageSize: String(safePageSize) });
+              const response = await apiRequest<unknown>({
+                url: `${tablesBaseUrl}/list?${query.toString()}`,
+                method: "GET",
+                fallback: null,
+              });
+              if (!response || isAxiosLikeError(response)) return false;
+              const items = extractMesaList(response);
+              allItems.push(...items);
+              if (safePage !== 1 || safePageSize !== 100 || items.length < safePageSize) break;
+              currentPage++;
             }
 
-            const mappedTables = extractMesaList(response)
+            const mappedTables = allItems
               .map(mapApiMesaToTable)
               .filter((table): table is RestaurantTable => Boolean(table))
               .sort((a, b) => a.id - b.id);

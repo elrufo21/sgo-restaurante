@@ -1,8 +1,10 @@
-import { ArrowRight, FileBadge2 } from "lucide-react";
+import { ArrowRight, FileBadge2, ShieldCheck, UsersRound } from "lucide-react";
 import { useNavigate } from "react-router";
+import { usePermissionStore } from "@/shared/security/permissionStore";
 
 export default function ConfigurationDashboard() {
   const navigate = useNavigate();
+  const permissions = usePermissionStore((s) => s.permissions);
 
   const items = [
     {
@@ -10,8 +12,11 @@ export default function ConfigurationDashboard() {
       desc: "Configura certificado digital y credenciales SOL.",
       icon: <FileBadge2 className="w-10 h-10 text-[#B23636]" />,
       route: "/configuration/billing",
+      permission: "CONFIGURACION.FACTURACION",
     },
-  ];
+    { title: "Permisos por área", desc: "Configura los accesos de cada área.", icon: <ShieldCheck className="w-10 h-10 text-[#B23636]" />, route: "/configuration/permissions", permission: "CONFIGURACION.PERMISOS" },
+    { title: "Permisos por usuario", desc: "Configura las excepciones de cada usuario.", icon: <UsersRound className="w-10 h-10 text-[#B23636]" />, route: "/configuration/permissions-users", permission: "CONFIGURACION.PERMISOS" },
+  ].filter((item) => permissions.includes(item.permission));
 
   return (
     <div className="space-y-4 px-2 py-2 sm:px-1">

@@ -11,9 +11,12 @@ import {
   Package,
 } from "lucide-react";
 import { useNavigate } from "react-router";
+import { usePermissionStore } from "@/shared/security/permissionStore";
+import { routePermissions } from "@/app/guards/ModuleAccessGuard";
 
 export default function MaintenanceDashboard() {
   const navigate = useNavigate();
+  const permissions = usePermissionStore((s) => s.permissions);
 
   const items = [
     {
@@ -70,7 +73,10 @@ export default function MaintenanceDashboard() {
       icon: <CalendarDays className="w-10 h-10 text-red-500" />,
       route: "/maintenance/holidays",
     },
-  ];
+  ].filter((item) => {
+    const required = routePermissions.find(([path]) => item.route === path)?.[1];
+    return !required || permissions.includes(required);
+  });
 
   return (
     <div className="space-y-4 px-2 py-2 sm:px-1">

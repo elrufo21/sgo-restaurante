@@ -18,6 +18,8 @@ import { PASSWORD_EXPIRATION_LOCK_ENABLED } from "@/shared/config/api";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { useUsersStore } from "@/app/maintenance/users/store/users.store";
+import { usePermissionStore } from "@/shared/security/permissionStore";
+import { routePermissions } from "@/app/guards/ModuleAccessGuard";
 import type { User } from "@/app/maintenance/users/store/users.store";
 
 const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
@@ -26,6 +28,7 @@ const PASSWORD_POLICY_MESSAGE =
 
 export default function MainLayout() {
   const navigate = useNavigate();
+  const permissions = usePermissionStore((s) => s.permissions);
   const [open, setOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -473,7 +476,10 @@ export default function MainLayout() {
       to: "/configuration",
       icon: <Settings size={18} />,
     },
-  ];
+  ].filter((item) => {
+    const required = routePermissions.find(([path]) => item.to === path)?.[1];
+    return !required || permissions.includes(required);
+  });
 
   const filteredItems = navItems.filter((item) =>
     item.label.toUpperCase().includes(search.toUpperCase()),

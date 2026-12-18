@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Armchair, Eye, Trash2 } from "lucide-react";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { toast } from "@/shared/ui/toast";
 import { useTablesStore } from "@/app/tables/store/tables.store";
 import type { TableStatus } from "@/app/tables/types/table";
+import { API_BASE_URL } from "@/shared/config/api";
+import { apiRequest } from "@/shared/helpers/apiRequest";
 
 const STATUS_LABEL: Record<TableStatus, string> = {
   DISPONIBLE: "Vacia",
@@ -18,8 +20,8 @@ const byTableCode = (a: string, b: string) =>
 export default function TablesMaintenancePage() {
   const tables = useTablesStore((state) => state.tables);
   const fetchTables = useTablesStore((state) => state.fetchTables);
-  const createTablesBatch = useTablesStore((state) => state.createTablesBatch);
-  const deleteTable = useTablesStore((state) => state.deleteTable);
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
 
   const [zone, setZone] = useState("Salon principal");
   const [prefix, setPrefix] = useState("M");
@@ -54,40 +56,44 @@ export default function TablesMaintenancePage() {
     ).padStart(2, "0")}`;
   }, [prefix, quantity, startNumber]);
 
-  const handleCreateBatch = () => {
+  const handleCreateBatch = async () => {
+    if (savingRef.current) return;
     const parsedQuantity = Math.max(1, Math.trunc(Number(quantity) || 1));
     if (parsedQuantity > 120) {
       toast.error("Por seguridad, crea maximo 120 mesas por lote.");
       return;
     }
 
-    const result = createTablesBatch({
-      zone,
-      prefix,
-      startNumber: Math.max(1, Math.trunc(Number(startNumber) || 1)),
-      quantity: parsedQuantity,
-      status: "DISPONIBLE",
-      padLength: 2,
-    });
-
-    if (result.created === 0) {
-      toast.error("No se creo ninguna mesa. Revisa prefijo y numeracion.");
+    if (!zone.trim() || zone.trim().length > 20 || !prefix.trim() || prefix.trim().length > 38 || /[|]/.test(zone + prefix)) {
+      toast.error("Ingresa una zona de hasta 20 caracteres y un prefijo válido.");
       return;
     }
-
-    if (result.skipped > 0) {
-      toast.success(
-        `Se crearon ${result.created} mesas. ${result.skipped} ya existian y fueron omitidas.`,
-      );
-      return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const response = await apiRequest<unknown>({
+        url: `${API_BASE_URL}/Mesa/lote`, method: "POST",
+        data: { zona: zone.trim(), prefijo: prefix.trim(), numeroInicial: Math.max(1, Math.trunc(Number(startNumber) || 1)), cantidad: parsedQuantity },
+        fallback: null,
+      });
+      if (!response || typeof response !== "object" || !("creadas" in response) || !("omitidas" in response)) {
+        toast.error("No se pudo confirmar el registro. Actualiza el listado antes de volver a intentarlo.");
+        return;
+      }
+      const { creadas, omitidas } = response as { creadas: number; omitidas: number };
+      if (!Number.isInteger(creadas) || !Number.isInteger(omitidas) || creadas + omitidas !== parsedQuantity) {
+        toast.error("No se pudo confirmar el registro. Actualiza el listado antes de volver a intentarlo.");
+        return;
+      }
+      const refreshed = await fetchTables({ page: 1, pageSize: 100 });
+      if (!creadas) toast.error("Las mesas indicadas ya existen.");
+      else if (omitidas) toast.success(`Se crearon ${creadas} mesas; ${omitidas} ya existían.`);
+      else toast.success(`Se crearon ${creadas} mesas correctamente.`);
+      if (!refreshed) toast.error("Las mesas se guardaron, pero no se pudo actualizar el listado.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
-
-    toast.success(`Se crearon ${result.created} mesas correctamente.`);
-  };
-
-  const handleDeleteTable = (tableId: number, code: string) => {
-    deleteTable(tableId);
-    toast.success(`Mesa ${code} eliminada del mantenimiento.`);
   };
 
   return (
@@ -102,6 +108,7 @@ export default function TablesMaintenancePage() {
             <span className="text-xs font-semibold text-slate-700">Zona</span>
             <input
               type="text"
+              maxLength={20}
               data-no-uppercase="true"
               placeholder="Ej: Salon principal"
               value={zone}
@@ -113,6 +120,7 @@ export default function TablesMaintenancePage() {
             <span className="text-xs font-semibold text-slate-700">Prefijo</span>
             <input
               type="text"
+              maxLength={38}
               data-no-uppercase="true"
               placeholder="Ej: M"
               value={prefix}
@@ -152,9 +160,10 @@ export default function TablesMaintenancePage() {
           <button
             type="button"
             onClick={handleCreateBatch}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#96312a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#842a23] lg:w-auto"
+            disabled={saving}
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#96312a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#842a23] disabled:opacity-50 lg:w-auto"
           >
-            Crear mesas
+            {saving ? "Guardando..." : "Crear mesas"}
           </button>
         </div>
 
@@ -228,10 +237,10 @@ export default function TablesMaintenancePage() {
                     <td className="px-3 py-2 text-right">
                       <button
                         type="button"
-                        onClick={() => handleDeleteTable(table.id, table.code)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 transition-colors hover:bg-red-100"
-                        title="Eliminar mesa"
-                        aria-label={`Eliminar mesa ${table.code}`}
+                        disabled
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed"
+                        title="La eliminación en base de datos aún no está disponible"
+                        aria-label={`Eliminar mesa ${table.code} no disponible`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

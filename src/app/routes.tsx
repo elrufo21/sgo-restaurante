@@ -15,6 +15,7 @@ import MainLayout from "./layout/MainLayout";
 import { RedirectIfAuthenticated, RequireAuth } from "./guards/AuthGuard";
 import LoginPage from "@/app/auth/pages/LoginPage";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
+import { ModuleAccessGuard } from "./guards/ModuleAccessGuard";
 
 const router = createBrowserRouter([
   {
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
+      { element: <ModuleAccessGuard />, children: [
       { index: true, element: <Navigate to="/sales/tables" replace /> },
       ...productRoutes,
       ...customerRoutes,
@@ -53,6 +55,7 @@ const router = createBrowserRouter([
       ...maintenanceRoutes,
       ...cashFlowRoutes,
       { path: "*", element: <h1>404 - Not Found</h1> },
+      ] },
     ],
   },
   { path: "*", element: <Navigate to="/login" replace /> },
