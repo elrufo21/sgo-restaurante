@@ -10,6 +10,7 @@ import type {
 } from "@/app/maintenance/types/maintenance";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
+import { isConfirmedMutation, mutationFailureMessage, mutationRecordId } from "@/shared/helpers/mutationResponse";
 import { toast } from "@/shared/ui/toast";
 import { queryClient } from "@/shared/queryClient";
 import {
@@ -221,7 +222,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           fallback: null,
         });
         if (isFailedMaintenanceResponse(created)) {
-          toast.error("No se pudo guardar la cuenta bancaria.");
+          toast.error(mutationFailureMessage(created));
           return false;
         }
         if (
@@ -229,6 +230,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           created.toLowerCase().includes("existe cuenta")
         ) {
           toast.error("La cuenta bancaria ya existe");
+          return false;
+        }
+        if (!isConfirmedMutation(created)) {
+          toast.error(mutationFailureMessage(created));
           return false;
         }
       } else if (account.action === "u") {
@@ -242,7 +247,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           fallback: null,
         });
         if (isFailedMaintenanceResponse(updated)) {
-          toast.error("No se pudo actualizar la cuenta bancaria.");
+          toast.error(mutationFailureMessage(updated));
           return false;
         }
         if (
@@ -250,6 +255,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
           updated.toLowerCase().includes("existe cuenta")
         ) {
           toast.error("La cuenta bancaria ya existe");
+          return false;
+        }
+        if (!isConfirmedMutation(updated)) {
+          toast.error(mutationFailureMessage(updated));
           return false;
         }
       } else if (account.action === "d") {
@@ -405,11 +414,15 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(created)) {
-        toast.error("No se pudo guardar la categoría.");
+        toast.error(mutationFailureMessage(created));
         return false;
       }
       if (isDuplicateCategoryResponse(created)) {
         toast.error("Ya existe esa categoria");
+        return false;
+      }
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
         return false;
       }
 
@@ -457,11 +470,15 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(updated)) {
-        toast.error("No se pudo guardar la categoría.");
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
       if (isDuplicateCategoryResponse(updated)) {
         toast.error("Ya existe esa categoria");
+        return false;
+      }
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 
@@ -494,7 +511,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         },
         fallback: null,
       });
-      if (isFailedMaintenanceResponse(result)) {
+      if (!isConfirmedMutation(result)) {
         return false;
       } else {
         set((state) => ({
@@ -531,7 +548,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(created)) {
-        toast.error("No se pudo guardar el área.");
+        toast.error(mutationFailureMessage(created));
         return false;
       }
       if (
@@ -539,6 +556,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         created.toLowerCase().includes("existe")
       ) {
         toast.error("Ya existe esta area");
+        return false;
+      }
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
         return false;
       }
 
@@ -581,7 +602,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(updated)) {
-        toast.error("No se pudo guardar el área.");
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
       if (
@@ -589,6 +610,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         updated.toLowerCase().includes("existe")
       ) {
         toast.error("Ya existe esta area");
+        return false;
+      }
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 
@@ -628,7 +653,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (isFailedMaintenanceResponse(result)) {
+      if (!isConfirmedMutation(result)) {
         return false;
       }
 
@@ -670,7 +695,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(created)) {
-        toast.error("No se pudo guardar el registro.");
+        toast.error(mutationFailureMessage(created));
         return false;
       }
       if (
@@ -678,6 +703,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         created.toLowerCase().includes("existe")
       ) {
         toast.error("Ya existe esta maquina registrada");
+        return false;
+      }
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
         return false;
       }
 
@@ -739,7 +768,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(updated)) {
-        toast.error("No se pudo guardar el registro.");
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
       if (
@@ -747,6 +776,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         updated.toLowerCase().includes("existe")
       ) {
         toast.error("Ya existe un registro con ese nombre");
+        return false;
+      }
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 
@@ -797,7 +830,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (isFailedMaintenanceResponse(result)) {
+      if (!isConfirmedMutation(result)) {
         return false;
       }
 
@@ -855,7 +888,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(created)) {
-        toast.error("No se pudo guardar el registro.");
+        toast.error(mutationFailureMessage(created));
         return false;
       }
       if (
@@ -866,23 +899,27 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         toast.error(created);
         return false;
       }
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
+        return false;
+      }
 
       const hasCreatedId =
         created &&
         typeof created === "object" &&
         ("proveedorId" in (created as any) || "id" in (created as any));
-      const providerId = hasCreatedId
-        ? Number((created as any).id ?? (created as any).proveedorId)
-        : typeof created === "string" && /^\d+$/.test(created.trim())
-          ? Number(created.trim())
-          : undefined;
+      const providerId = mutationRecordId(created);
 
       if (data.cuentasBancarias?.length) {
         const okAccounts = await sendProviderAccounts(
           providerId,
           data.cuentasBancarias
         );
-        if (!okAccounts) return false;
+        if (!okAccounts) {
+          await queryClient.invalidateQueries({ queryKey: providersQueryKey });
+          toast.warning("El proveedor ya se guardó, pero falta guardar alguna cuenta. Actualiza la lista y edítalo; no lo crees de nuevo.");
+          return false;
+        }
       }
 
       const mapped = hasCreatedId
@@ -972,7 +1009,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
       });
 
       if (isFailedMaintenanceResponse(updated)) {
-        toast.error("No se pudo guardar el registro.");
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
       if (
@@ -981,6 +1018,10 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         updated.toLowerCase().includes("ruc")
       ) {
         toast.error(updated);
+        return false;
+      }
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 
@@ -1067,7 +1108,7 @@ export const useMaintenanceStore = create<MaintenanceState>((set, get) => {
         fallback: null,
       });
 
-      if (isFailedMaintenanceResponse(result)) {
+      if (!isConfirmedMutation(result)) {
         return false;
       }
 

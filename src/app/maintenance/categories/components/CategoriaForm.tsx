@@ -11,7 +11,7 @@ import { useDialogStore } from "@/app/store/dialog.store";
 interface CategoriaFormProps {
   initialData?: Partial<Category>;
   mode: "create" | "edit";
-  onSave: (data: Category) => void;
+  onSave: (data: Category) => boolean | void | Promise<boolean | void>;
   onNew?: () => void;
   onDelete?: () => void;
 
@@ -111,12 +111,14 @@ export default function CategoriaForm({
   }, [handleNew, isModal, mode, setMobileActions]);
 
   const onSubmit = async (values: Category) => {
+    if (isModal) return;
     const payload: Category = {
       ...values,
       nombreSublinea: values.nombreSublinea?.toUpperCase() ?? "",
       codigoSunat: values.codigoSunat ?? "",
     };
-    await onSave(payload);
+    const saved = await onSave(payload);
+    if (saved === false) return;
     if (mode === "create") {
       handleNew();
       return;

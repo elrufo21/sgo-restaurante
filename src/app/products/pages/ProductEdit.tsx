@@ -34,8 +34,9 @@ export default function ProductEdit() {
     if (ok) {
       toast.success("Producto guardado correctamente");
       navigate("/products");
+      return true;
     } else {
-      toast.error("El codigo de producto ya existe.");
+      return false;
     }
   };
 

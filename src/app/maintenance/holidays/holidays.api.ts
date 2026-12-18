@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { isConfirmedMutation, mutationFailureMessage } from "@/shared/helpers/mutationResponse";
 import type { Holiday } from "@/app/maintenance/types/maintenance";
 
 export const holidaysQueryKey = ["holidays"] as const;
@@ -156,7 +157,7 @@ export const saveHolidayApi = async (
   });
 
   if (response == null || (typeof response === "object" && "isAxiosError" in response)) {
-    return { error: "No se pudo guardar el feriado." };
+    return { error: mutationFailureMessage(response) };
   }
   if (typeof response === "number") {
     return response > 0 ? mapHoliday({ ...body, idFeriado: response }) : { error: "No se pudo guardar el feriado." };
@@ -169,10 +170,11 @@ export const saveHolidayApi = async (
     const id = Number(response.trim());
     return Number.isFinite(id) && id > 0
       ? mapHoliday({ ...body, idFeriado: id })
-      : { error: "No se pudo guardar el feriado." };
+      : { error: mutationFailureMessage(response) };
   }
 
-  return mapHoliday(response ?? { ...body, idFeriado: payload.id ?? 0 });
+  if (typeof response !== "object" || !isConfirmedMutation(response)) return { error: mutationFailureMessage(response) };
+  return mapHoliday(response);
 };
 
 export const deleteHolidayApi = async (id: number) => {

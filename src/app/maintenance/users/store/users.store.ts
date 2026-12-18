@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
+import { isConfirmedMutation, mutationFailureMessage } from "@/shared/helpers/mutationResponse";
 import type { User } from "../../employees/store/employees.store";
 import { toast } from "@/shared/ui/toast";
 export type { User } from "../../employees/store/employees.store";
@@ -155,7 +156,8 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         return false;
       }
 
-      if (typeof created !== "number" || created <= 0) {
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
         return false;
       }
 
@@ -189,7 +191,8 @@ export const useUsersStore = create<UsersState>((set, get) => ({
         return false;
       }
 
-      if (updated !== true) {
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 

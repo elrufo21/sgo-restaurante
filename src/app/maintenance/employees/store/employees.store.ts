@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { parseEmployeeSaveResult, type EmployeeSaveResult } from "@/app/maintenance/employees/employeeSaveResult";
 
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { fetchAllPages } from "@/shared/helpers/fetchAllPages";
@@ -18,14 +19,14 @@ interface EmployeesState {
       imageFile?: File | null;
       imageRemoved?: boolean;
     }
-  ) => Promise<boolean>;
+  ) => Promise<EmployeeSaveResult>;
   updateEmployee: (
     id: number,
     data: Partial<Employee> & {
       imageFile?: File | null;
       imageRemoved?: boolean;
     }
-  ) => Promise<boolean>;
+  ) => Promise<EmployeeSaveResult>;
   deleteEmployee: (id: number) => Promise<boolean>;
 }
 
@@ -136,10 +137,11 @@ export const useEmployeesStore = create<EmployeesState>((set, get) => ({
       fallback: null,
     });
 
-    if (typeof created !== "string" || created.trim().toLowerCase() !== "true") return false;
+    const result = parseEmployeeSaveResult(created);
+    if (result !== "saved") return result;
     await queryClient.invalidateQueries({ queryKey: employeesQueryKey });
     await get().fetchEmployees();
-    return true;
+    return "saved";
   },
 
   updateEmployee: async (id, data) => {
@@ -152,10 +154,11 @@ export const useEmployeesStore = create<EmployeesState>((set, get) => ({
       fallback: null,
     });
 
-    if (typeof updated !== "string" || updated.trim().toLowerCase() !== "true") return false;
+    const result = parseEmployeeSaveResult(updated);
+    if (result !== "saved") return result;
     await queryClient.invalidateQueries({ queryKey: employeesQueryKey });
     await get().fetchEmployees();
-    return true;
+    return "saved";
   },
 
   deleteEmployee: async (id) => {

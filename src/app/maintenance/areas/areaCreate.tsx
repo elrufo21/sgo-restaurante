@@ -9,9 +9,10 @@ export default function AreaCreate() {
 
   const handleSave = async (data: any) => {
     const rs = await addArea(data);
-    if (!rs) return;
+    if (!rs) return false;
     toast.success("Área creada correctamente");
     navigate("/maintenance/areas/create");
+    return true;
   };
 
   const handleNew = () => {

@@ -13,9 +13,10 @@ export default function ProviderCreate() {
   ) => {
     const rs = await addProvider(data);
     if (!rs) {
-      return;
+      return false;
     }
     toast.success("Proveedor creado correctamente");
+    return true;
   };
 
   const handleNew = () => {

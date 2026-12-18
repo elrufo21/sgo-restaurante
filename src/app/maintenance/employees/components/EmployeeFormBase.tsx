@@ -24,7 +24,7 @@ interface Props {
   mode: "create" | "edit";
   onSave: (
     data: Personal & { imageFile?: File | null; imageRemoved?: boolean },
-  ) => void;
+  ) => void | Promise<void>;
   onNew?: () => void;
   onDelete?: () => void;
 }
@@ -79,7 +79,6 @@ export default function EmployeeFormBase({
     [],
   );
   const formContainerRef = useRef<HTMLDivElement>(null);
-  console.log("initialData", initialData);
   const formMethods = useForm<Personal>({
     defaultValues: buildDefaults(initialData),
   });
@@ -255,8 +254,12 @@ export default function EmployeeFormBase({
     focusFirstInput(formContainerRef.current);
   };
 
-  const onSubmit = (values: Personal) => {
-    onSave({
+  const savingRef = useRef(false);
+  const onSubmit = async (values: Personal) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      await onSave({
       ...values,
       personalNombres: values.personalNombres?.toUpperCase() ?? "",
       personalApellidos: values.personalApellidos?.toUpperCase() ?? "",
@@ -264,8 +267,11 @@ export default function EmployeeFormBase({
       personalIngreso: normalizeDateForApi(values.personalIngreso),
       imageFile,
       imageRemoved,
-    });
-    focusFirstInput(formContainerRef.current);
+      });
+      focusFirstInput(formContainerRef.current);
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   const handleConsultarDni = async () => {
@@ -337,7 +343,8 @@ export default function EmployeeFormBase({
                 <button
                   type="button"
                   onClick={handleNew}
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-white/10 hover:bg-white/20 transition-colors"
+                  disabled={isSubmitting}
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm rounded bg-white/10 hover:bg-white/20 disabled:opacity-70 transition-colors"
                   title="Nuevo"
                 >
                   <Plus className="w-4 h-4" />

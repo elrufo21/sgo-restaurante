@@ -13,7 +13,6 @@ const ProductCreate = () => {
       toast.success("Producto creado correctamente");
       return true;
     } else {
-      toast.error("No se pudo crear el producto.");
       return false;
     }
   };

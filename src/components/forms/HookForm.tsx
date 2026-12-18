@@ -1,4 +1,4 @@
-import type { ReactNode, KeyboardEvent } from "react";
+import { useRef, type ReactNode, type KeyboardEvent } from "react";
 import type {
   FieldValues,
   SubmitHandler,
@@ -23,6 +23,17 @@ export function HookForm<T extends FieldValues>({
   formId,
   preventSubmitOnEnter = false,
 }: HookFormProps<T>) {
+  const submittingRef = useRef(false);
+  const handleSubmit = methods.handleSubmit(async (values, event) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await onSubmit(values, event);
+    } finally {
+      submittingRef.current = false;
+    }
+  });
+
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLFormElement>) => {
     if (!preventSubmitOnEnter) return;
     if (event.key !== "Enter") return;
@@ -43,7 +54,7 @@ export function HookForm<T extends FieldValues>({
       <form
         className={className}
         id={formId}
-        onSubmit={methods.handleSubmit(onSubmit)}
+        onSubmit={handleSubmit}
         onKeyDownCapture={handleKeyDownCapture}
         data-prevent-submit-on-enter={preventSubmitOnEnter ? "true" : undefined}
         autoComplete="off"

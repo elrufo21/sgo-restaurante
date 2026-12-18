@@ -18,13 +18,14 @@ export default function CategoryCreate() {
   const handleSave = async (data: Omit<Category, "id">) => {
     const created = await addCategory(data);
     if (!created) {
-      return;
+      return false;
     }
     toast.success("Categoria creada correctamente");
     setForm({
       nombreSublinea: "",
       codigoSunat: "",
     });
+    return true;
   };
 
   const handleNew = () => {

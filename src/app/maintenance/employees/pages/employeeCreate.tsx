@@ -23,8 +23,13 @@ const EmployeeCreate = () => {
   ) => {
     const { personalId, imageFile, imageRemoved, ...rest } = data;
     const created = await addEmployee({ ...rest, imageFile, imageRemoved });
-    if (!created) {
-      toast.error("El DNI ya existe");
+    if (created !== "saved") {
+      const message = created === "duplicate"
+        ? "El DNI ya existe."
+        : created === "unknown"
+          ? "No se pudo confirmar el resultado. Revisa la lista de empleados antes de volver a guardar."
+          : "No se pudo guardar el empleado. Revisa los datos e inténtalo de nuevo.";
+      toast.error(message);
       return;
     }
     toast.success("Empleado creado correctamente");

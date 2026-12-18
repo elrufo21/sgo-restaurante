@@ -11,7 +11,7 @@ import { useDialogStore } from "@/app/store/dialog.store";
 interface AreaFormProps {
   initialData?: Partial<Area>;
   mode: "create" | "edit";
-  onSave: (data: Area) => void | Promise<void>;
+  onSave: (data: Area) => boolean | void | Promise<boolean | void>;
   onNew?: () => void;
   onDelete?: () => void;
   variant?: "page" | "modal";
@@ -78,13 +78,15 @@ export default function AreaForm({
   }, [onNew, reset]);
 
   const onSubmit = useCallback(async (values: Area) => {
+    if (isModal) return;
     const payload: Area = { ...values, area: values.area?.toUpperCase() ?? "" };
-    await onSave(payload);
+    const saved = await onSave(payload);
+    if (saved === false) return;
     focusFirstInput(containerRef.current);
     if (mode === "create") {
       handleNew();
     }
-  }, [handleNew, mode, onSave]);
+  }, [handleNew, isModal, mode, onSave]);
 
   useEffect(() => {
     if (!isModal) return;

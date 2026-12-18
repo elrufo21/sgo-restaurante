@@ -11,6 +11,7 @@ import {
   useTheme,
 } from "@mui/material";
 import { Save, X } from "lucide-react";
+import { useRef } from "react";
 import { useDialogStore } from "@/app/store/dialog.store";
 
 export function GlobalDialog() {
@@ -49,8 +50,11 @@ export function GlobalDialog() {
     closeDialog();
   };
 
+  const confirmingRef = useRef(false);
   const handleConfirm = async () => {
+    if (confirmingRef.current) return;
     if (!onConfirm) return closeDialog();
+    confirmingRef.current = true;
     let shouldResetData = true;
     try {
       setLoading(true);
@@ -64,6 +68,7 @@ export function GlobalDialog() {
       shouldResetData = false;
       console.error("Dialog confirm failed", error);
     } finally {
+      confirmingRef.current = false;
       setLoading(false);
       if (shouldResetData) {
         setData(null);

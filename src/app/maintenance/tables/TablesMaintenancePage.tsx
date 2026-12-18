@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Armchair, Eye, Plus, Trash2 } from "lucide-react";
+import { Armchair, Eye, Trash2 } from "lucide-react";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { toast } from "@/shared/ui/toast";
 import { useTablesStore } from "@/app/tables/store/tables.store";
@@ -25,7 +25,6 @@ export default function TablesMaintenancePage() {
   const [prefix, setPrefix] = useState("M");
   const [startNumber, setStartNumber] = useState("1");
   const [quantity, setQuantity] = useState("5");
-  const [status, setStatus] = useState<TableStatus>("DISPONIBLE");
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -67,7 +66,7 @@ export default function TablesMaintenancePage() {
       prefix,
       startNumber: Math.max(1, Math.trunc(Number(startNumber) || 1)),
       quantity: parsedQuantity,
-      status,
+      status: "DISPONIBLE",
       padLength: 2,
     });
 
@@ -94,30 +93,11 @@ export default function TablesMaintenancePage() {
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[auto_repeat(4,minmax(0,1fr))_auto]">
           <BackArrowButton
             fallbackTo="/maintenance"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100"
           />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#B23636]">
-              Mantenimiento
-            </p>
-            <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-              Mesas
-            </h1>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center gap-2">
-          <Plus className="h-4 w-4 text-[#96312a]" />
-          <h2 className="text-base font-semibold text-slate-900">
-            Crear mesas en lote
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1">
             <span className="text-xs font-semibold text-slate-700">Zona</span>
             <input
@@ -169,38 +149,19 @@ export default function TablesMaintenancePage() {
               className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none ring-[#96312a]/30 transition focus:border-[#96312a] focus:ring-2"
             />
           </label>
-        </div>
-
-        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-slate-700">
-              Estado inicial
-            </span>
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as TableStatus)}
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none ring-[#96312a]/30 transition focus:border-[#96312a] focus:ring-2"
-            >
-              <option value="DISPONIBLE">Vacia</option>
-              <option value="RESERVADA">Reservada</option>
-              <option value="OCUPADA">Ocupada</option>
-            </select>
-          </label>
-          <div className="flex items-end">
-            <button
-              type="button"
-              onClick={handleCreateBatch}
-              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#96312a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#842a23] sm:w-auto"
-            >
-              Crear mesas
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleCreateBatch}
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#96312a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#842a23] lg:w-auto"
+          >
+            Crear mesas
+          </button>
         </div>
 
         <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
           <span className="font-semibold">Rango:</span> {creationPreview} ·{" "}
           <span className="font-semibold">Zona:</span> {zone || "-"} ·{" "}
-          <span className="font-semibold">Estado:</span> {STATUS_LABEL[status]}
+          <span className="font-semibold">Estado:</span> {STATUS_LABEL.DISPONIBLE}
         </div>
       </section>
 

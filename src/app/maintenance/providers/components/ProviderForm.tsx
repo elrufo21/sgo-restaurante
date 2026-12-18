@@ -17,7 +17,7 @@ interface ProviderFormProps {
   mode: "create" | "edit";
   onSave: (
     data: Provider & { cuentasBancarias?: ProviderBankAccount[] },
-  ) => void | Promise<void>;
+  ) => boolean | void | Promise<boolean | void>;
   onNew?: () => void;
   onDelete?: () => void;
   variant?: "page" | "modal";
@@ -185,6 +185,7 @@ export default function ProviderForm({
   }, [handleNew, isModal, mode, setMobileActions]);
 
   const onSubmit = async (values: ProviderFormValues) => {
+    if (isModal) return;
     const { numeroDocumento: _numeroDocumento, ...providerValues } = values;
     const payload: Provider = {
       ...providerValues,
@@ -193,7 +194,8 @@ export default function ProviderForm({
       direccion: providerValues.direccion?.toUpperCase() ?? "",
       estado: providerValues.estado?.toUpperCase() ?? "",
     };
-    await onSave({ ...payload, cuentasBancarias });
+    const saved = await onSave({ ...payload, cuentasBancarias });
+    if (saved === false) return;
     if (mode === "create") {
       handleNew();
     }

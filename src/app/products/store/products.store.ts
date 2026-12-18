@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { isConfirmedMutation, mutationFailureMessage } from "@/shared/helpers/mutationResponse";
+import { toast } from "@/shared/ui/toast";
 import type { Product } from "@/app/products/types/product";
 import type { ProductUnitOption } from "@/app/products/types/product";
 
@@ -135,12 +137,6 @@ const hasExistsMessage = (value: unknown): boolean => {
   return Object.values(value as Record<string, unknown>).some(
     (item) => typeof item === "string" && item.toLowerCase().includes("existe"),
   );
-};
-
-const isAxiosLikeError = (value: unknown): boolean => {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return Boolean(record.isAxiosError) || ("response" in record && "config" in record);
 };
 
 const normalizeEstado = (value: unknown): Product["estado"] => {
@@ -601,11 +597,12 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
         fallback: null,
       });
 
-      if (created == null || isAxiosLikeError(created) || (typeof created === "string" && created.trim().toLowerCase() === "error")) {
+      if (hasExistsMessage(created)) {
+        toast.error("El código de producto ya existe.");
         return false;
       }
-
-      if (hasExistsMessage(created)) {
+      if (!isConfirmedMutation(created)) {
+        toast.error(mutationFailureMessage(created));
         return false;
       }
 
@@ -632,11 +629,12 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
         fallback: null,
       });
 
-      if (updated == null || isAxiosLikeError(updated) || (typeof updated === "string" && updated.trim().toLowerCase() === "error")) {
+      if (hasExistsMessage(updated)) {
+        toast.error("El código de producto ya existe.");
         return false;
       }
-
-      if (hasExistsMessage(updated)) {
+      if (!isConfirmedMutation(updated)) {
+        toast.error(mutationFailureMessage(updated));
         return false;
       }
 

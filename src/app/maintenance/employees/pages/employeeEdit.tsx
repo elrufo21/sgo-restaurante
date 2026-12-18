@@ -36,8 +36,13 @@ const EmployeeEdit = () => {
     data: Personal & { imageFile?: File | null; imageRemoved?: boolean }
   ) => {
     const updated = await updateEmployee(Number(id), data);
-    if (!updated) {
-      toast.error("El DNI ya existe");
+    if (updated !== "saved") {
+      const message = updated === "duplicate"
+        ? "El DNI ya existe."
+        : updated === "unknown"
+          ? "No se pudo confirmar el resultado. Revisa la lista de empleados antes de volver a guardar."
+          : "No se pudo guardar el empleado. Revisa los datos e inténtalo de nuevo.";
+      toast.error(message);
       return;
     }
     toast.success("Empleado guardado correctamente");
