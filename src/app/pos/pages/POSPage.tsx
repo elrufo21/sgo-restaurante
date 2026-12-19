@@ -32,6 +32,7 @@ import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
 import { useClientsStore } from "@/app/customers/store/customers.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
+import { usePermissionStore } from "@/shared/security/permissionStore";
 import type { AuthUser } from "@/app/auth/store/auth.store";
 import { useMesasRealtime } from "@/app/tables/realtime/useMesasRealtime";
 import type { MesasEvent } from "@/app/tables/realtime/mesasEvents";
@@ -906,6 +907,10 @@ const POSPage = () => {
     unknown
   > | null>(null);
   const [generatingViewedPdf, setGeneratingViewedPdf] = useState(false);
+  const [voidingViewedSale, setVoidingViewedSale] = useState(false);
+  const [voidOutcomeUnknown, setVoidOutcomeUnknown] = useState(false);
+  const voidingViewedSaleRef = useRef(false);
+  const canVoidSale = usePermissionStore((state) => state.permissions.includes("VENTAS.ANULAR"));
   const [selectedMesaOrderId, setSelectedMesaOrderId] = useState("");
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
@@ -1260,6 +1265,7 @@ const POSPage = () => {
   useEffect(() => {
     if (!isReadOnly) return;
     let active = true;
+    setVoidOutcomeUnknown(false);
     const id = toPositiveInt(viewNoteId, 0);
     setViewItems([]);
     setViewTotal(0);
@@ -2397,6 +2403,51 @@ const POSPage = () => {
     }
   };
 
+  const handleVoidViewedSale = async () => {
+    const id = toPositiveInt(viewNoteId, 0);
+    if (!id || !viewReceipt || voidingViewedSaleRef.current || voidOutcomeUnknown || !canVoidSale) return;
+    const doc = normalizeText(viewReceipt.notaDocu).toUpperCase();
+    const isInvoice = doc.includes("FACTURA");
+    const isReceipt = doc.includes("BOLETA");
+    const isProformaDocument = doc.includes("PROFORMA");
+    if (!isInvoice && !isReceipt && !isProformaDocument) { toast.error("Este tipo de documento no se puede anular desde aquí."); return; }
+    const messageFrom = (result: unknown) => {
+      if (!isRecord(result)) return "";
+      if (isRecord(result.response) && isRecord(result.response.data)) return normalizeText(result.response.data.mensaje);
+      return normalizeText(result.mensaje);
+    };
+    voidingViewedSaleRef.current = true;
+    setVoidingViewedSale(true);
+    try {
+      let confirmText = isReceipt
+        ? "¿Anular esta boleta? Si ya fue enviada, deberá enviar su baja desde Resumen de boletas."
+        : "¿Anular esta proforma?";
+      if (isInvoice) {
+        const validation = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}/factura/anulacion/validar`), method: "GET", fallback: null });
+        if (!isRecord(validation) || validation.ok !== true) { toast.error(messageFrom(validation) || "No se pudo validar la factura."); return; }
+        confirmText = `¿Anular la factura ${normalizeText(validation.factura)} mediante una nota de crédito por S/ ${Number(validation.total ?? 0).toFixed(2)}?`;
+      }
+      if (!window.confirm(confirmText)) return;
+      const result = await apiRequest<unknown>({
+        url: buildApiUrl(isInvoice ? `/Nota/${id}/factura/anular` : `/Nota/${id}/anular-local`),
+        method: "POST", fallback: null,
+      });
+      if (!isRecord(result) || result.ok !== true) {
+        const response = isRecord(result) && isRecord(result.response) ? result.response : null;
+        const data = response && isRecord(response.data) ? response.data : null;
+        const uncertain = isInvoice && (!response || Number(response.status) >= 500 || data?.conciliacionPendiente === true);
+        if (uncertain) setVoidOutcomeUnknown(true);
+        toast.error(messageFrom(result) || (uncertain ? "No se pudo confirmar el resultado. No vuelva a enviarlo; consulte y concilie el intento." : "No se pudo anular el documento."));
+        return;
+      }
+      toast.success(normalizeText(result.mensaje, "Documento anulado correctamente."));
+      navigate("/sales/order_notes");
+    } finally {
+      voidingViewedSaleRef.current = false;
+      setVoidingViewedSale(false);
+    }
+  };
+
   const handleRemoveCartItem = (key: number) => {
     if (isTableOrderCartLocked) {
       toast.error("El pedido de mesa no se puede eliminar desde cobro.");
@@ -2437,13 +2488,14 @@ const POSPage = () => {
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:flex-wrap md:gap-2 lg:ml-0 lg:grid lg:w-full lg:grid-cols-5 lg:gap-1">
             <button
               type="button"
-              disabled
+              disabled={!canVoidSale || !viewReceipt || loadingView || voidingViewedSale || voidOutcomeUnknown || normalizeText(viewReceipt?.notaEstado).toUpperCase().includes("ANULAD")}
+              onClick={() => void handleVoidViewedSale()}
               aria-label="Anular"
-              title="La anulación de esta vista aún no está disponible"
+              title={!canVoidSale ? "No tienes permiso para anular" : voidOutcomeUnknown ? "Revise el resultado antes de intentar nuevamente" : "Anular documento"}
               className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-medium text-red-800 disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:w-auto md:px-3 lg:w-full lg:min-w-0 lg:px-0 lg:text-[10px] xl:text-xs"
             >
               <Trash2 className="h-4 w-4 lg:hidden" />
-              <span className="hidden md:inline">Anular</span>
+              <span className="hidden md:inline">{voidingViewedSale ? "Procesando..." : "Anular"}</span>
             </button>
             <button
               type="button"
