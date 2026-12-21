@@ -20,7 +20,6 @@ type LoginFormValues = {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const redirectTo = "/sales/pos";
 
   const login = useAuthStore((state) => state.login);
   const loading = useAuthStore((state) => state.loading);
@@ -46,7 +45,7 @@ export function LoginPage() {
     });
 
     if (success) {
-      navigate(redirectTo, { replace: true });
+      navigate("/", { replace: true });
       return;
     }
 

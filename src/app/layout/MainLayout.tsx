@@ -20,7 +20,7 @@ import { useDialogStore } from "@/app/store/dialog.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { useUsersStore } from "@/app/maintenance/users/store/users.store";
 import { usePermissionStore } from "@/shared/security/permissionStore";
-import { routePermissions } from "@/app/guards/ModuleAccessGuard";
+import { canAccessNavigation, navigationPaths } from "@/app/guards/ModuleAccessGuard";
 import type { User } from "@/app/maintenance/users/store/users.store";
 
 const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
@@ -483,10 +483,9 @@ export default function MainLayout() {
       to: "/configuration",
       icon: <Settings size={18} />,
     },
-  ].filter((item) => {
-    const required = routePermissions.find(([path]) => item.to === path)?.[1];
-    return !required || permissions.includes(required);
-  });
+  ]
+    .filter((item) => canAccessNavigation(item.to, permissions))
+    .sort((a, b) => navigationPaths.indexOf(a.to) - navigationPaths.indexOf(b.to));
 
   const filteredItems = navItems.filter((item) =>
     item.label.toUpperCase().includes(search.toUpperCase()),

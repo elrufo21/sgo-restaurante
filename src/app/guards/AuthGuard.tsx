@@ -52,8 +52,7 @@ export function RedirectIfAuthenticated({ children }: GuardProps) {
   }
 
   if (isAuthenticated) {
-    const redirectTo = "/sales/pos";
-    return <Navigate to={redirectTo} replace />;
+    return <Navigate to="/" replace />;
   }
 
   return children ? <>{children}</> : <Outlet />;

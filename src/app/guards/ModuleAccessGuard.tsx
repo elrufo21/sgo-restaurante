@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { usePermissionStore } from "@/shared/security/permissionStore";
 
@@ -18,6 +18,33 @@ export const routePermissions: [string, string][] = [
   ["/configuration/permissions-users", "CONFIGURACION.PERMISOS"], ["/configuration/permissions", "CONFIGURACION.PERMISOS"], ["/configuration/billing", "CONFIGURACION.FACTURACION"],
   ["/configuration", "CONFIGURACION.VER"],
 ];
+
+export const navigationPaths = [
+  "/sales/pos",
+  "/sales/tables",
+  "/sales/order_notes",
+  "/cash_flow_control",
+  "/sales/boletas_summary",
+  "/maintenance",
+  "/configuration",
+];
+
+export function canAccessNavigation(path: string, permissions: string[]) {
+  const required = routePermissions.find(([route]) => route === path)?.[1];
+  return !required || permissions.includes(required);
+}
+
+export function DefaultHome() {
+  const permissions = usePermissionStore((state) => state.permissions);
+  const preferred = "/sales/tables";
+  const destination = canAccessNavigation(preferred, permissions)
+    ? preferred
+    : navigationPaths.find((path) => canAccessNavigation(path, permissions));
+  if (!destination) {
+    return <p role="alert" className="p-4">No tienes módulos disponibles. Solicita acceso al administrador.</p>;
+  }
+  return <Navigate to={destination} replace />;
+}
 
 export function ModuleAccessGuard() {
   const token = useAuthStore((s) => s.token);
