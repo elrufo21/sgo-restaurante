@@ -1167,6 +1167,20 @@ const mapMesaSelectionToTableOrder = (
   };
 };
 
+const fetchMesaRevision = async (tableId: number): Promise<string | null> => {
+  const response = await apiRequest<unknown>({
+    url: buildApiUrl(`/Mesa/${tableId}/seleccion?serie=0001`),
+    method: "GET",
+    config: { timeout: 10000 },
+    fallback: null,
+  });
+  if (isAxiosLikeError(response)) return null;
+  const selection = unwrapApiPayload(response);
+  if (!isRecord(selection) || toPositiveInteger(selection.idMesa) !== tableId)
+    return null;
+  return safeTrim(selection.revision) || null;
+};
+
 const fetchOrderByMesa = async (
   tableId: number,
   serie = "0001",
@@ -1486,6 +1500,7 @@ type DispatchTicketLine = {
 type OrderDialogContentProps = {
   table: RestaurantTable;
   mesaIds: number[];
+  revisionMesa: string;
   tableLabels: string[];
   catalog: MenuCatalogItem[];
   initialCode: string;
@@ -1502,6 +1517,7 @@ type OrderDialogContentProps = {
 function OrderDialogContent({
   table,
   mesaIds,
+  revisionMesa,
   tableLabels,
   catalog,
   initialCode,
@@ -1546,18 +1562,49 @@ function OrderDialogContent({
   const [voidError, setVoidError] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
   const [changedRemotely, setChangedRemotely] = useState(false);
+  const changedRemotelyRef = useRef(false);
   useEffect(() => {
+    let disposed = false;
+    let version = 0;
+    let retryDelay = 1000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const checkRevision = async (checkVersion: number) => {
+      const currentRevision = await fetchMesaRevision(table.id);
+      if (disposed || checkVersion !== version) return;
+      if (!currentRevision) {
+        timer = setTimeout(() => void checkRevision(checkVersion), retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        return;
+      }
+      retryDelay = 1000;
+      if (currentRevision !== revisionMesa) {
+        changedRemotelyRef.current = true;
+        setChangedRemotely(true);
+        setShowVoidConfirmation(false);
+      }
+    };
+
     const onChange = (event: Event) => {
       const change = (event as CustomEvent<MesasEvent>).detail;
       if (
         !change.mesas?.length ||
         change.mesas.some((id) => mesaIds.includes(id))
-      )
-        setChangedRemotely(true);
+      ) {
+        if (changedRemotelyRef.current) return;
+        version += 1;
+        if (timer) clearTimeout(timer);
+        const checkVersion = version;
+        timer = setTimeout(() => void checkRevision(checkVersion), 250);
+      }
     };
     window.addEventListener(MESAS_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(MESAS_CHANGED_EVENT, onChange);
-  }, [mesaIds]);
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(MESAS_CHANGED_EVENT, onChange);
+    };
+  }, [mesaIds, revisionMesa, table.id]);
   const [mobileTab, setMobileTab] = useState<OrderMobileTab>("PRODUCTOS");
   const hasDraft =
     !initialOrder &&
@@ -1731,7 +1778,7 @@ function OrderDialogContent({
   };
 
   const handleSave = async () => {
-    if (isSaving || isVoiding || changedRemotely) return;
+    if (isSaving || isVoiding || changedRemotelyRef.current) return;
     if (lines.length === 0) {
       toast.error("Agrega productos al pedido.");
       return;
@@ -1841,7 +1888,7 @@ function OrderDialogContent({
   };
 
   const handleVoid = async () => {
-    if (isSaving || isVoiding || changedRemotely) return;
+    if (isSaving || isVoiding || changedRemotelyRef.current) return;
 
     if (!onVoid) {
       onClose();
@@ -1851,6 +1898,17 @@ function OrderDialogContent({
     setIsVoiding(true);
     setVoidError("");
     try {
+      const currentRevision = await fetchMesaRevision(table.id);
+      if (!currentRevision) {
+        setVoidError("No se pudo verificar el pedido. Intenta nuevamente.");
+        return;
+      }
+      if (currentRevision !== revisionMesa || changedRemotelyRef.current) {
+        changedRemotelyRef.current = true;
+        setChangedRemotely(true);
+        setShowVoidConfirmation(false);
+        return;
+      }
       const error = await onVoid();
       if (error) setVoidError(error);
       else onClose();
@@ -1866,8 +1924,8 @@ function OrderDialogContent({
           role="alert"
           className="rounded-md bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900"
         >
-          La mesa pudo cambiar desde otra sesión. Cierra y vuelve a abrir el
-          pedido antes de guardar o anular.
+          El pedido de esta mesa cambió desde que lo abriste. Cierra y vuelve a
+          abrirlo antes de guardar o anular.
         </p>
       )}
       <div className="relative flex min-h-11 shrink-0 items-center justify-center rounded-t bg-cyan-600 px-12 py-2 text-center text-sm font-bold text-white">
@@ -2047,7 +2105,7 @@ function OrderDialogContent({
             </table>
           </div>
 
-          <div className="sticky bottom-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-slate-200 bg-white/95 pt-2 lg:hidden">
+          <div className="sticky bottom-0 flex justify-end border-t border-slate-200 bg-white/95 pt-2 text-right lg:hidden">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase text-slate-500">
                 Total
@@ -2056,14 +2114,6 @@ function OrderDialogContent({
                 S/. {total.toFixed(2)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setMobileTab("CARRITO")}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-md border-2 border-slate-300 bg-[#ff8a00] px-3 text-xs font-bold text-white hover:bg-[#e97d00]"
-            >
-              <ShoppingCart size={16} />
-              Ver carrito
-            </button>
           </div>
         </section>
 
@@ -2105,14 +2155,9 @@ function OrderDialogContent({
                     className="rounded-md border border-slate-200 bg-white p-3"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="break-words text-sm font-bold leading-snug text-slate-800">
-                          {line.item.name}
-                        </p>
-                        <p className="mt-1 text-xs font-semibold text-slate-500">
-                          S/. {(line.item.price * line.qty).toFixed(2)}
-                        </p>
-                      </div>
+                      <p className="min-w-0 break-words text-sm font-bold leading-snug text-slate-800">
+                        {line.item.name}
+                      </p>
                       <button
                         type="button"
                         onClick={() => removeLine(line.item.id)}
@@ -2123,6 +2168,10 @@ function OrderDialogContent({
                         <Trash2 size={16} />
                       </button>
                     </div>
+                    <label className="mt-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+                      Precio unitario
+                      {renderPriceInput(line, "order-price-mobile")}
+                    </label>
                     <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-slate-300 bg-slate-50 p-1">
                       <button
                         type="button"
@@ -2153,10 +2202,12 @@ function OrderDialogContent({
                         <Plus size={16} />
                       </button>
                     </div>
-                    <label className="mt-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-                      Precio unitario
-                      {renderPriceInput(line, "order-price-mobile")}
-                    </label>
+                    <div className="mt-2 border-t border-slate-200 pt-2 text-right">
+                      <p className="text-xs font-semibold text-slate-600">Importe total</p>
+                      <p className="text-2xl font-bold text-slate-900">
+                        S/. {(line.item.price * line.qty).toFixed(2)}
+                      </p>
+                    </div>
                   </article>
                 ))
               )}
@@ -2996,6 +3047,7 @@ export default function TablesBoardPage() {
         <OrderDialogContent
           table={table}
           mesaIds={mesasForOrder}
+          revisionMesa={revisionMesa}
           tableLabels={(linkedMesaIds?.length
             ? mesasForOrder
             : (combinationCodesByTableId.get(table.id) ?? mesasForOrder)
