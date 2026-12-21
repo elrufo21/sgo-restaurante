@@ -1738,7 +1738,11 @@ function OrderDialogContent({
     );
   };
 
-  const renderPriceInput = (line: OrderLine, group: string) => {
+  const renderPriceInput = (
+    line: OrderLine,
+    group: string,
+    floatingLabel = false,
+  ) => {
     const cost = getCost(line.item);
     const invalid =
       cost == null || line.item.price <= 0 || line.item.price < cost;
@@ -1747,6 +1751,7 @@ function OrderDialogContent({
         type="text"
         inputMode="decimal"
         navGroup={group}
+        placeholder={floatingLabel ? " " : undefined}
         value={priceDrafts[line.item.id] ?? line.item.price}
         onChange={(value) => setLinePrice(line.item.id, value)}
         aria-label={`Precio unitario de ${line.item.name}`}
@@ -1754,7 +1759,7 @@ function OrderDialogContent({
         title={
           cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`
         }
-        className={`h-9 w-20 rounded border px-1 text-right text-base outline-none lg:text-sm pointer-coarse:h-11 ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
+        className={`${floatingLabel ? "peer h-10 w-full rounded-md px-3 pointer-coarse:h-11 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" : "h-9 w-20 rounded px-1 pointer-coarse:h-11 lg:text-sm"} border text-right text-base outline-none ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
       />
     );
   };
@@ -2168,11 +2173,13 @@ function OrderDialogContent({
                         <Trash2 size={16} />
                       </button>
                     </div>
-                    <label className="mt-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-                      Precio unitario
-                      {renderPriceInput(line, "order-price-mobile")}
+                    <label className="relative mt-3 block w-40 max-w-full">
+                      {renderPriceInput(line, "order-price-mobile", true)}
+                      <span className="pointer-events-none absolute left-2 top-0 -translate-y-1/2 bg-white px-1 text-[11px] font-medium leading-none text-slate-600 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:text-sm peer-focus:top-0 peer-focus:text-[11px] peer-focus:text-blue-600">
+                        P. Uni.
+                      </span>
                     </label>
-                    <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-slate-300 bg-slate-50 p-1">
+                    <div className="mt-2 inline-flex items-center gap-2 rounded-md border border-slate-300 bg-slate-50 p-1">
                       <button
                         type="button"
                         onClick={() => updateQty(line.item.id, -1)}
