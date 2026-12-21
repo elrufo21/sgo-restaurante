@@ -1,6 +1,7 @@
-import { Outlet, Link, useLocation, useMatches, useNavigate } from "react-router";
+import { Outlet, Link, useLocation, useMatches, useNavigate, useNavigation } from "react-router";
 import {
   DollarSign,
+  LoaderCircle,
   Menu,
   X,
   ChevronDown,
@@ -28,9 +29,15 @@ const PASSWORD_POLICY_MESSAGE =
 
 export default function MainLayout() {
   const navigate = useNavigate();
+  const navigation = useNavigation();
   const permissions = usePermissionStore((s) => s.permissions);
   const [open, setOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  useEffect(() => {
+    if (mobileOpen && permissions.includes("VENTAS.MESAS")) {
+      void import("@/app/tables/pages/TablesBoardPage").catch(() => {});
+    }
+  }, [mobileOpen, permissions]);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const openMenuRef = useRef<HTMLButtonElement>(null);
   const closeMenuRef = useRef<HTMLButtonElement>(null);
@@ -677,6 +684,11 @@ export default function MainLayout() {
 
         <main className="app-main-scroll min-h-0 min-w-0 flex-1 overflow-auto bg-slate-100 px-[var(--app-shell-main-px)] py-[var(--app-shell-main-py)]">
           <div className="mx-auto w-full max-w-[var(--app-shell-content-max)]">
+            {navigation.state !== "idle" && navigation.location?.pathname === "/sales/tables" && (
+              <div role="status" aria-label="Cargando mesas" className="mb-3 flex justify-center rounded-lg border border-cyan-200 bg-white px-4 py-3 text-cyan-700 shadow-sm">
+                <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin motion-reduce:animate-none" />
+              </div>
+            )}
             <Outlet />
           </div>
         </main>

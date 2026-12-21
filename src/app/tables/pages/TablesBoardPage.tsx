@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import {
   Armchair,
+  LoaderCircle,
   Minus,
   Plus,
   Search,
@@ -1196,6 +1197,7 @@ const fetchOrderByMesa = async (
       `/Mesa/${mesaId}/seleccion?serie=${encodeURIComponent(serie)}`,
     ),
     method: "GET",
+    config: { timeout: 15000 },
     fallback: null,
   });
 
@@ -2809,6 +2811,7 @@ export default function TablesBoardPage() {
   const selectionCacheRef = useRef(new Map<number, MesaSelectionResult>());
   const openingTableRef = useRef<number | null>(null);
   const selectionVersionRef = useRef(0);
+  const mesaVersionsRef = useRef(new Map<number, number>());
   const boardMountedRef = useRef(false);
   const realtimeRefreshTimerRef = useRef<
     ReturnType<typeof setTimeout> | undefined
@@ -2837,10 +2840,14 @@ export default function TablesBoardPage() {
     [],
   );
   const invalidateRealtime = (change: MesasEvent) => {
-    selectionVersionRef.current += 1;
     const ids = Array.isArray(change.mesas)
       ? change.mesas.filter((id) => Number.isInteger(id) && id > 0)
       : [];
+    if (!ids.length) {
+      selectionVersionRef.current += 1;
+    } else {
+      ids.forEach((id) => mesaVersionsRef.current.set(id, (mesaVersionsRef.current.get(id) ?? 0) + 1));
+    }
     if (ids.length) {
       ids.forEach((id) => selectionCacheRef.current.delete(id));
     } else {
@@ -3202,13 +3209,19 @@ export default function TablesBoardPage() {
     try {
       let selectionFromApi = selectionCacheRef.current.get(table.id);
       if (!selectionFromApi) {
-        const version = selectionVersionRef.current;
-        selectionFromApi = await fetchOrderByMesa(table.id, "0001");
-        if (!boardMountedRef.current) return;
-        if (version !== selectionVersionRef.current) {
-          toast.info(
-            "La información de mesas cambió. Abre la mesa nuevamente.",
-          );
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const version = selectionVersionRef.current;
+          const mesaVersions = new Map(mesaVersionsRef.current);
+          selectionFromApi = await fetchOrderByMesa(table.id, "0001");
+          if (!boardMountedRef.current || !selectionFromApi) return;
+          const affectedIds = [table.id, ...selectionFromApi.mesaIds];
+          if (version === selectionVersionRef.current && affectedIds.every(
+            (id) => (mesaVersions.get(id) ?? 0) === (mesaVersionsRef.current.get(id) ?? 0),
+          )) break;
+          selectionFromApi = undefined;
+        }
+        if (!selectionFromApi) {
+          toast.info("La mesa sigue actualizándose. Intenta abrirla nuevamente.");
           return;
         }
         if (selectionFromApi)
@@ -3671,6 +3684,7 @@ export default function TablesBoardPage() {
                       },
                     )}`}
                     aria-pressed={isActive}
+                    aria-busy={openingTableId === table.id}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-2xl font-semibold text-slate-900">
@@ -3684,6 +3698,11 @@ export default function TablesBoardPage() {
                     </div>
 
                     <div className="mt-2 flex flex-wrap gap-1">
+                      {openingTableId === table.id && (
+                        <span role="status" aria-label={`Abriendo ${mesaLabel(table)}`} className="inline-flex rounded-md bg-white p-2 text-slate-700">
+                          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+                        </span>
+                      )}
                       {table.order?.payment ? (
                         <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                           PAGADO
