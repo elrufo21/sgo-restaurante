@@ -114,7 +114,7 @@ export default function CategoriaForm({
     if (isModal) return;
     const payload: Category = {
       ...values,
-      nombreSublinea: values.nombreSublinea?.toUpperCase() ?? "",
+      nombreSublinea: values.nombreSublinea?.trim().toUpperCase() ?? "",
       codigoSunat: values.codigoSunat ?? "",
     };
     const saved = await onSave(payload);
@@ -197,7 +197,7 @@ export default function CategoriaForm({
                   name="nombreSublinea"
                   label="Nombre de categoria"
                   placeholder="Ingrese nombre"
-                  rules={{ required: "El nombre es obligatorio" }}
+                  rules={{ validate: (value) => Boolean(value?.trim()) || "El nombre es obligatorio" }}
                 />
 
                 <HookFormInput<Category>

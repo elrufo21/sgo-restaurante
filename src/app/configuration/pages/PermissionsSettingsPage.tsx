@@ -6,6 +6,7 @@ import { buildApiUrl } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { toast } from "@/shared/ui/toast";
 import { allPermissionCodes, permissionGroups } from "@/shared/security/permissions";
+import { initialViews } from "@/shared/security/initialViews";
 import Checkbox from "@mui/material/Checkbox";
 import { Save, ShieldCheck, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -33,6 +34,10 @@ export default function PermissionsSettingsPage({ mode = "area" }: { mode?: "are
   const [profileError, setProfileError] = useState("");
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [initialView, setInitialView] = useState("");
+  const [initialViewLoading, setInitialViewLoading] = useState(false);
+  const [initialViewError, setInitialViewError] = useState("");
+  const [initialViewSaving, setInitialViewSaving] = useState(false);
   const methods = useForm<PermissionForm>({
     defaultValues: { areaId: "", userId: "", search: "" },
   });
@@ -64,6 +69,36 @@ export default function PermissionsSettingsPage({ mode = "area" }: { mode?: "are
     [areas, selectedAreaId],
   );
   const allEnabled = enabledPermissions.size === allPermissionCodes.length;
+
+  useEffect(() => {
+    setInitialView("");
+    setInitialViewError("");
+    if (!isAreaProfile || !selectedAreaId) { setInitialViewLoading(false); return; }
+    let active = true;
+    setInitialViewLoading(true);
+    void apiRequest<unknown>({ url: buildApiUrl(`/Permisos/vista-inicial?areaId=${encodeURIComponent(selectedAreaId)}`), fallback: null }).then((result) => {
+      if (!active) return;
+      if (!result || typeof result !== "object" || !("vistaInicial" in result) || (result.vistaInicial !== null && typeof result.vistaInicial !== "string")) {
+        setInitialViewError("No se pudo cargar la vista inicial del área.");
+        return;
+      }
+      setInitialView(result.vistaInicial ?? "");
+    }).finally(() => { if (active) setInitialViewLoading(false); });
+    return () => { active = false; };
+  }, [isAreaProfile, selectedAreaId]);
+
+  const saveInitialView = async () => {
+    if (!selectedAreaId || initialViewLoading || initialViewError) return;
+    setInitialViewSaving(true);
+    try {
+      const result = await apiRequest<unknown>({ url: buildApiUrl("/Permisos/vista-inicial"), method: "PUT", data: { areaId: Number(selectedAreaId), vistaInicial: initialView || null }, fallback: null });
+      if (!result || typeof result !== "object" || !("ok" in result) || result.ok !== true) {
+        toast.error("No se pudo guardar la vista inicial.");
+        return;
+      }
+      toast.success("Vista inicial guardada. Se aplicará al iniciar sesión.");
+    } finally { setInitialViewSaving(false); }
+  };
 
   const togglePermission = (code: string) => {
     if (!isAreaProfile) {
@@ -170,7 +205,7 @@ export default function PermissionsSettingsPage({ mode = "area" }: { mode?: "are
           {isAreaProfile ? <HookFormSelect
             name="areaId"
             label="Área"
-            disabled={saving}
+            disabled={saving || initialViewSaving}
             options={[
               { value: "", label: "Selecciona un área" },
               ...areas.map((area) => ({ value: String(area.id), label: area.area })),
@@ -194,6 +229,19 @@ export default function PermissionsSettingsPage({ mode = "area" }: { mode?: "are
 
       {usersError && <p role="alert" className="text-sm text-red-700">{usersError}</p>}
       {profileError && <p role="alert" className="text-sm text-red-700">{profileError}</p>}
+      {isAreaProfile && selectedAreaId && <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <label htmlFor="vista-inicial" className="block text-sm font-semibold text-slate-800">Vista inicial del área</label>
+        <p className="mt-1 text-sm text-slate-500">Se abre al iniciar sesión. Si el usuario no tiene acceso, se abrirá otra vista permitida.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <select id="vista-inicial" value={initialView} onChange={(event) => setInitialView(event.target.value)} disabled={initialViewLoading || initialViewSaving || !!initialViewError} className="min-w-64 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-60">
+            <option value="">Predeterminada del sistema</option>
+            {initialViews.map(([path, label]) => <option key={path} value={path}>{label}</option>)}
+          </select>
+          <button type="button" onClick={() => void saveInitialView()} disabled={initialViewLoading || initialViewSaving || !!initialViewError} className="rounded-lg bg-[#B23636] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{initialViewSaving ? "Guardando..." : "Guardar vista inicial"}</button>
+        </div>
+        {initialViewLoading && <p role="status" className="mt-2 text-sm text-slate-500">Cargando vista inicial...</p>}
+        {initialViewError && <p role="alert" className="mt-2 text-sm text-red-700">{initialViewError}</p>}
+      </section>}
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">

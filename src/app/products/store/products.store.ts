@@ -183,7 +183,8 @@ const parseDelimitedProducts = (rawValue: string): ApiProduct[] => {
         productoFecha: at(11),
         productoImagen: at(12),
         valorCritico: toNumberValue(at(13), 0),
-        aplicaINV: at(14),
+        // Algunos listados heredados envían el separador como "Â¬".
+        aplicaINV: at(14).replace(/^([SN])\u00c2$/i, "$1"),
       };
     })
     .filter((item): item is ApiProduct => Boolean(item));

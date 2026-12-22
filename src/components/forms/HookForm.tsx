@@ -1,10 +1,11 @@
-import { useRef, type ReactNode, type KeyboardEvent } from "react";
+import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
 import type {
   FieldValues,
   SubmitHandler,
   UseFormReturn,
 } from "react-hook-form";
 import { FormProvider } from "react-hook-form";
+import { focusFirstInvalid, registerFormValidator } from "@/shared/helpers/formValidationFocus";
 
 interface HookFormProps<T extends FieldValues> {
   methods: UseFormReturn<T>;
@@ -24,6 +25,17 @@ export function HookForm<T extends FieldValues>({
   preventSubmitOnEnter = false,
 }: HookFormProps<T>) {
   const submittingRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { trigger } = methods;
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    return registerFormValidator(form, async () => {
+      const valid = await trigger(undefined, { shouldFocus: true });
+      if (!valid) focusFirstInvalid(form);
+      return valid;
+    });
+  }, [trigger]);
   const handleSubmit = methods.handleSubmit(async (values, event) => {
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -32,7 +44,7 @@ export function HookForm<T extends FieldValues>({
     } finally {
       submittingRef.current = false;
     }
-  });
+  }, () => { if (formRef.current) focusFirstInvalid(formRef.current); });
 
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLFormElement>) => {
     if (!preventSubmitOnEnter) return;
@@ -52,6 +64,7 @@ export function HookForm<T extends FieldValues>({
   return (
     <FormProvider {...methods}>
       <form
+        ref={formRef}
         className={className}
         id={formId}
         onSubmit={handleSubmit}

@@ -132,13 +132,18 @@ const ProductList = () => {
     );
   }, [filteredProducts, getRowProfitValues]);
   const filterKeys = useMemo<(keyof Product & string)[]>(
-    () => ["codigo", "nombre", "cantidad", "preVenta"],
+    () => ["codigo", "nombre", "usuario", "cantidad", "preVenta"],
     [],
   );
 
   const productColumns = [
     { key: "codigo", header: "Código" },
     { key: "nombre", header: "Nombre" },
+    {
+      key: "usuario",
+      header: "Usuario",
+      render: (row: Product) => row.usuario?.trim() || "—",
+    },
     {
       key: "cantidad",
       header: "Stock",
@@ -162,8 +167,7 @@ const ProductList = () => {
       render: (row: Product) => (
         <div className="space-y-1">
           <div className="font-medium text-slate-800">
-            {row.unidadMedida}{" "}
-            <span className="text-xs text-slate-500">(Principal)</span>
+            {row.unidadMedida}
           </div>
           {Array.isArray(row.unidadesAlternas) &&
           row.unidadesAlternas.length > 0 ? (

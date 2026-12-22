@@ -24,6 +24,9 @@ const PASSWORD_HINTS = [
   "contrasena",
   "currentpassword",
   "newpassword",
+  "token",
+  "secret",
+  "apikey",
 ];
 
 const normalizeHint = (value: string) =>
@@ -73,6 +76,7 @@ const getFieldDescriptors = (field: FormFieldElement) => {
     field.getAttribute("placeholder") ?? "",
     field.getAttribute("aria-label") ?? "",
     field.getAttribute("data-field") ?? "",
+    field.getAttribute("autocomplete") ?? "",
   ]
     .map((value) => normalizeHint(value))
     .filter(Boolean);
@@ -86,8 +90,7 @@ const shouldSkipUppercase = (field: FormFieldElement) => {
 
   if (field instanceof HTMLInputElement) {
     const inputType = field.type.toLowerCase();
-    if (inputType === "email") return true;
-    if (inputType === "password") return true;
+    if (["email", "password", "search", "url"].includes(inputType)) return true;
   }
 
   const descriptors = getFieldDescriptors(field);
@@ -310,7 +313,8 @@ export function InputHistoryGuard() {
         return;
       }
 
-      if (isHistoryGuardDisabled(target) || isInsideDialog(target)) return;
+      if (isHistoryGuardDisabled(target)) return;
+      if (event instanceof InputEvent && event.isComposing) return;
 
       applyUppercaseBehavior(target);
       if (shouldSkipUppercase(target)) return;

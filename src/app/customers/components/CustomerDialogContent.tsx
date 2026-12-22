@@ -55,9 +55,7 @@ export default function CustomerDialogContent({
   const fetchClients = useClientsStore((state) => state.fetchClients);
   const loadingClients = useClientsStore((state) => state.loading);
   const closeDialog = useDialogStore((state) => state.closeDialog);
-  const [activeTab, setActiveTab] = useState<"list" | "form">(
-    initialEditingClient ? "form" : "list",
-  );
+  const [activeTab, setActiveTab] = useState<"list" | "form">("form");
   const [query, setQuery] = useState(initialQuery);
   const [editingClient, setEditingClient] = useState<Client | null>(
     initialEditingClient,

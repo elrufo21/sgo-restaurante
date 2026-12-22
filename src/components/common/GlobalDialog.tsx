@@ -13,6 +13,7 @@ import {
 import { Save, X } from "lucide-react";
 import { useRef } from "react";
 import { useDialogStore } from "@/app/store/dialog.store";
+import { focusFirstInvalid, validateDialogForms } from "@/shared/helpers/formValidationFocus";
 
 export function GlobalDialog() {
   const theme = useTheme();
@@ -51,6 +52,7 @@ export function GlobalDialog() {
   };
 
   const confirmingRef = useRef(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const handleConfirm = async () => {
     if (confirmingRef.current) return;
     if (!onConfirm) return closeDialog();
@@ -58,9 +60,14 @@ export function GlobalDialog() {
     let shouldResetData = true;
     try {
       setLoading(true);
+      if (contentRef.current && !(await validateDialogForms(contentRef.current))) {
+        shouldResetData = false;
+        return;
+      }
       const shouldClose = await onConfirm(data);
       if (shouldClose === false) {
         shouldResetData = false;
+        if (contentRef.current) focusFirstInvalid(contentRef.current);
         return;
       }
       closeDialog();
@@ -153,6 +160,7 @@ export function GlobalDialog() {
         </DialogTitle>
       ) : null}
       <DialogContent
+        ref={contentRef}
         dividers={!fullBleedContent}
         sx={{
           minWidth: 0,

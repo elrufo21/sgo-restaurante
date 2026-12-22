@@ -250,7 +250,8 @@ export function HookFormInput<T extends FieldValues>({
                 ...inputProps,
                 className,
                 "data-auto-next": "true",
-                ...(normalizedType === "email"
+                "data-field": String(name),
+                ...(["email", "password"].includes(normalizedType)
                   ? { "data-no-uppercase": "true" }
                   : {}),
                 name: resolvedDomName,

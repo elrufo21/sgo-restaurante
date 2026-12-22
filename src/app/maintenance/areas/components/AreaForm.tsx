@@ -187,7 +187,7 @@ export default function AreaForm({
                   name="area"
                   label="Nombre del area"
                   placeholder="Ingrese area"
-                  rules={{ required: "El nombre del area es obligatorio" }}
+                  rules={{ validate: (value) => Boolean(String(value ?? "").trim()) || "El nombre del area es obligatorio" }}
                 />
               </div>
             </div>

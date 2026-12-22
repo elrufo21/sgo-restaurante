@@ -1740,10 +1740,23 @@ function OrderDialogContent({
     );
   };
 
+  const updateLinePrice = (itemId: string, diff: number) => {
+    setPriceDrafts((previous) => {
+      const next = { ...previous };
+      delete next[itemId];
+      return next;
+    });
+    setLines((previous) => previous.map((line) =>
+      line.item.id === itemId
+        ? { ...line, item: { ...line.item, price: Math.max(0, Number((line.item.price + diff).toFixed(2))) } }
+        : line,
+    ));
+  };
+
   const renderPriceInput = (
     line: OrderLine,
     group: string,
-    floatingLabel = false,
+    mobile = false,
   ) => {
     const cost = getCost(line.item);
     const invalid =
@@ -1753,7 +1766,6 @@ function OrderDialogContent({
         type="text"
         inputMode="decimal"
         navGroup={group}
-        placeholder={floatingLabel ? " " : undefined}
         value={priceDrafts[line.item.id] ?? line.item.price}
         onChange={(value) => setLinePrice(line.item.id, value)}
         aria-label={`Precio unitario de ${line.item.name}`}
@@ -1761,7 +1773,7 @@ function OrderDialogContent({
         title={
           cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`
         }
-        className={`${floatingLabel ? "peer h-10 w-full rounded-md px-3 pointer-coarse:h-11 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" : "h-9 w-20 rounded px-1 pointer-coarse:h-11 lg:text-sm"} border text-right text-base outline-none ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
+        className={`${mobile ? "h-9 min-w-0 w-full rounded px-1 text-center text-sm font-bold focus:border-[#96312a] focus:ring-2 focus:ring-[#96312a]/20" : "h-9 w-20 rounded px-1 text-right text-base pointer-coarse:h-11 lg:text-sm"} border text-slate-800 outline-none ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
       />
     );
   };
@@ -2175,19 +2187,21 @@ function OrderDialogContent({
                         <Trash2 size={16} />
                       </button>
                     </div>
-                    <label className="relative mt-3 block w-40 max-w-full">
-                      {renderPriceInput(line, "order-price-mobile", true)}
-                      <span className="pointer-events-none absolute left-2 top-0 -translate-y-1/2 bg-white px-1 text-[11px] font-medium leading-none text-slate-600 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:text-sm peer-focus:top-0 peer-focus:text-[11px] peer-focus:text-blue-600">
-                        P. Uni.
-                      </span>
-                    </label>
-                    <div className="mt-2 inline-flex items-center gap-2 rounded-md border border-slate-300 bg-slate-50 p-1">
+                    <div className="ml-auto mt-4 flex w-44 max-w-full flex-col gap-3">
+                    <div className="relative flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 p-1">
+                        <span className="pointer-events-none absolute left-2 top-0 -translate-y-1/2 bg-white px-1 text-[11px] font-medium leading-none text-slate-600">Precio unitario (S/)</span>
+                        <button type="button" onClick={() => updateLinePrice(line.item.id, -1)} aria-label={`Reducir precio unitario de ${line.item.name}`} title="Reducir precio en S/ 1" className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"><Minus size={16} /></button>
+                        {renderPriceInput(line, "order-price-mobile", true)}
+                        <button type="button" onClick={() => updateLinePrice(line.item.id, 1)} aria-label={`Aumentar precio unitario de ${line.item.name}`} title="Aumentar precio en S/ 1" className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"><Plus size={16} /></button>
+                    </div>
+                    <div className="relative flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 p-1">
+                      <span className="pointer-events-none absolute left-2 top-0 -translate-y-1/2 bg-white px-1 text-[11px] font-medium leading-none text-slate-600">Cantidad</span>
                       <button
                         type="button"
                         onClick={() => updateQty(line.item.id, -1)}
                         aria-label={`Restar ${line.item.name}`}
                         title="Restar"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"
+                        className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"
                       >
                         <Minus size={16} />
                       </button>
@@ -2199,17 +2213,18 @@ function OrderDialogContent({
                         onChange={(value) => setLineQty(line.item.id, value)}
                         onBlur={() => finishLineQty(line.item.id)}
                         aria-label={`Cantidad de ${line.item.name}`}
-                        className="h-9 w-14 rounded border border-slate-300 bg-white text-center text-sm font-bold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        className="h-9 min-w-0 w-full rounded border border-slate-300 bg-white text-center text-sm font-bold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                       <button
                         type="button"
                         onClick={() => updateQty(line.item.id, 1)}
                         aria-label={`Sumar ${line.item.name}`}
                         title="Sumar"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"
+                        className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-700 hover:bg-slate-100"
                       >
                         <Plus size={16} />
                       </button>
+                    </div>
                     </div>
                     <div className="mt-2 border-t border-slate-200 pt-2 text-right">
                       <p className="text-xs font-semibold text-slate-600">Importe total</p>
@@ -2260,7 +2275,7 @@ function OrderDialogContent({
                             onClick={() => updateQty(line.item.id, -1)}
                             aria-label={`Restar ${line.item.name}`}
                             title="Restar"
-                            className="inline-flex size-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
+                            className="inline-flex size-9 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
                           >
                             <Minus size={14} />
                           </button>
@@ -2274,21 +2289,41 @@ function OrderDialogContent({
                             }
                             onBlur={() => finishLineQty(line.item.id)}
                             aria-label={`Cantidad de ${line.item.name}`}
-                            className="h-7 w-12 rounded border border-slate-300 bg-white text-center font-semibold text-slate-800 outline-none ring-[#96312a]/20 [appearance:textfield] focus:border-[#96312a] focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                            className="h-9 w-20 rounded border border-slate-300 bg-white px-1 text-right text-base text-slate-800 outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 pointer-coarse:h-11 lg:text-sm"
                           />
                           <button
                             type="button"
                             onClick={() => updateQty(line.item.id, 1)}
                             aria-label={`Sumar ${line.item.name}`}
                             title="Sumar"
-                            className="inline-flex size-7 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
+                            className="inline-flex size-9 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
                           >
                             <Plus size={14} />
                           </button>
                         </div>
                       </td>
                       <td className="px-2 py-2 text-right">
-                        {renderPriceInput(line, "order-price-desktop")}
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => updateLinePrice(line.item.id, -1)}
+                            aria-label={`Reducir precio unitario de ${line.item.name}`}
+                            title="Reducir precio en S/ 1"
+                            className="inline-flex size-9 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
+                          >
+                            <Minus size={14} />
+                          </button>
+                          {renderPriceInput(line, "order-price-desktop")}
+                          <button
+                            type="button"
+                            onClick={() => updateLinePrice(line.item.id, 1)}
+                            aria-label={`Aumentar precio unitario de ${line.item.name}`}
+                            title="Aumentar precio en S/ 1"
+                            className="inline-flex size-9 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-8"
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
                       </td>
                       <td className="px-2 py-2 text-right">
                         {(line.item.price * line.qty).toFixed(2)}

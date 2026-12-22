@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { usePermissionStore } from "@/shared/security/permissionStore";
+import { initialViews } from "@/shared/security/initialViews";
 
 export const routePermissions: [string, string][] = [
   ["/sales/pos", "VENTAS.POS"], ["/sales/tables", "VENTAS.MESAS"],
@@ -36,10 +37,11 @@ export function canAccessNavigation(path: string, permissions: string[]) {
 
 export function DefaultHome() {
   const permissions = usePermissionStore((state) => state.permissions);
-  const preferred = "/sales/tables";
+  const configured = usePermissionStore((state) => state.initialView);
+  const preferred = configured && initialViews.some(([path]) => path === configured) ? configured : "/sales/tables";
   const destination = canAccessNavigation(preferred, permissions)
     ? preferred
-    : navigationPaths.find((path) => canAccessNavigation(path, permissions));
+    : [...navigationPaths, ...initialViews.map(([path]) => path)].find((path) => canAccessNavigation(path, permissions));
   if (!destination) {
     return <p role="alert" className="p-4">No tienes módulos disponibles. Solicita acceso al administrador.</p>;
   }

@@ -294,7 +294,7 @@ export default function CustomerFormBase({
       setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Ingrese un numero de documento",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -302,7 +302,7 @@ export default function CustomerFormBase({
       setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Solo se permiten numeros",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -314,7 +314,7 @@ export default function CustomerFormBase({
           tipoDocumento === "dni"
             ? "Ingrese correctamente los 8 numeros del DNI"
             : "Ingrese correctamente los 11 numeros del RUC",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -582,7 +582,8 @@ export default function CustomerFormBase({
                       </label>
                     </div>
 
-                    <div className="flex flex-col gap-2">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
                       <HookFormInput<CustomerFormValues>
                         type="text"
                         inputMode="numeric"
@@ -611,9 +612,10 @@ export default function CustomerFormBase({
                             : "Ingrese RUC (11 digitos)"
                         }
                       />
+                      </div>
                       <button
                         type="button"
-                        className="px-6 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="mt-1 h-10 shrink-0 cursor-pointer rounded-lg bg-slate-600 px-4 text-white transition-colors hover:bg-slate-700"
                         onClick={handleConsultarDocumento}
                       >
                         Consultar

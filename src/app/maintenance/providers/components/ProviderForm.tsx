@@ -210,7 +210,7 @@ export default function ProviderForm({
       setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Ingrese un numero de documento",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -218,7 +218,7 @@ export default function ProviderForm({
       setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Solo se permiten numeros",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -226,7 +226,7 @@ export default function ProviderForm({
       setError("numeroDocumentoConsulta", {
         type: "manual",
         message: "Ingrese correctamente los 11 numeros del RUC",
-      });
+      }, { shouldFocus: true });
       return;
     }
 
@@ -429,7 +429,7 @@ export default function ProviderForm({
                   name="razon"
                   label="Nombre / Razon Social"
                   placeholder="Ingrese nombre o razon social"
-                  rules={{ required: "La razon social es obligatoria" }}
+                  rules={{ validate: (value) => Boolean(String(value ?? "").trim()) || "La razon social es obligatoria" }}
                   data-focus-first
                 />
                 <HookFormInput<ProviderFormValues>
@@ -481,8 +481,8 @@ export default function ProviderForm({
 
               <div className="order-1 lg:order-2 w-full lg:w-[65%]">
                 <div className="space-y-4 w-full lg:w-[70%]">
-                  <div className="flex flex-row items-end gap-2 w-full">
-                    <div className="flex-1">
+                  <div className="flex w-full items-start gap-2">
+                    <div className="min-w-0 flex-1">
                       <HookFormInput<ProviderFormValues>
                         name="numeroDocumentoConsulta"
                         label="Numero de documento"
@@ -500,7 +500,7 @@ export default function ProviderForm({
                     </div>
                     <button
                       type="button"
-                      className="px-6 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors"
+                      className="mt-1 h-10 shrink-0 rounded-lg bg-slate-600 px-4 text-white transition-colors hover:bg-slate-700"
                       onClick={handleConsultarDocumento}
                     >
                       Consultar

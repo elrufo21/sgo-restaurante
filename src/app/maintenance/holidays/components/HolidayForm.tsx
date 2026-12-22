@@ -198,7 +198,7 @@ export default function HolidayForm({
               label="Motivo"
               autoComplete="one-time-code"
               placeholder="Motivo del feriado"
-              rules={{ required: "El motivo es obligatorio" }}
+              rules={{ validate: (value) => Boolean(String(value ?? "").trim()) || "El motivo es obligatorio" }}
             />
           </div>
         </HookForm>
