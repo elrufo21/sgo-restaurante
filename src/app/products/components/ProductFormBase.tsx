@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Save, Plus, Trash2, X, Camera, Upload, PlusIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
+import TextField from "@mui/material/TextField";
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { toast } from "@/shared/ui/toast";
@@ -20,7 +21,7 @@ import { HookFormInput } from "@/components/forms/HookFormInput";
 import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { HookFormAutocomplete } from "../../../components/forms/HookFormAutocomplete";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
-import { getLocalDateISO } from "@/shared/helpers/localDate";
+import { parseDateLikeToLocalDate } from "@/shared/helpers/localDate";
 import CategoriaForm from "../../maintenance/categories/components/CategoriaForm";
 import type { Category } from "@/app/maintenance/types/maintenance";
 
@@ -39,7 +40,6 @@ interface ProductFormBaseProps {
   onDelete?: () => void;
 }
 
-const buildUserDate = () => `user-${getLocalDateISO()}`;
 const normalizeUnitLabel = (value: unknown) => String(value ?? "").trim();
 
 type ProductFormValues = Omit<Product, "id"> & {
@@ -83,7 +83,7 @@ export default function ProductFormBase({
     useMaintenanceStore();
   const { products, fetchProducts } = useProductsStore();
   const fallbackUser = useMemo(
-    () => authUser?.displayName ?? authUser?.username ?? buildUserDate(),
+    () => authUser?.displayName?.trim() || authUser?.username?.trim() || "Usuario",
     [authUser],
   );
   const productsLoading = useProductsStore((s) => s.loading);
@@ -92,6 +92,7 @@ export default function ProductFormBase({
 
   const [codeError, setCodeError] = useState(false);
   const codeRequestRef = useRef(0);
+  const previousStockRef = useRef<ProductFormValues["cantidad"] | null>(null);
 
   const defaults = useMemo<ProductFormValues>(() => {
     return {
@@ -109,8 +110,11 @@ export default function ProductFormBase({
       preVenta: initialData?.preVenta ?? null,
       preVentaB: 0,
       aplicaINV: initialData?.aplicaINV === "N" || initialData?.aplicaINV === "servicio" ? "N" : "S",
-      cantidad: initialData?.cantidad ?? null,
-      usuario: initialData?.usuario ?? fallbackUser,
+      cantidad: initialData?.aplicaINV === "N" || initialData?.aplicaINV === "servicio"
+        ? 0
+        : initialData?.cantidad ?? null,
+      usuario: initialData?.usuario?.trim() || fallbackUser,
+      fecha: initialData?.fecha ?? null,
       estado: initialData?.estado ?? "ACTIVO",
       images: initialData?.images ?? [],
       imageFile: null,
@@ -130,12 +134,14 @@ export default function ProductFormBase({
     watch,
     getValues,
     setError,
+    clearErrors,
     trigger,
     formState: { isSubmitting },
   } = formMethods;
   const openDialog = useDialogStore((s) => s.openDialog);
 
   useEffect(() => {
+    previousStockRef.current = null;
     reset(defaults);
   }, [defaults, reset]);
 
@@ -217,6 +223,21 @@ export default function ProductFormBase({
   }, [mode, loadNextCode]);
 
   const selectedSubLineaId = watch("idSubLinea");
+  const responsibleUser = watch("usuario");
+  const responsibleDate = mode === "create"
+    ? new Date()
+    : parseDateLikeToLocalDate(initialData?.fecha);
+  const responsibleLabel = [
+    responsibleUser?.trim(),
+    responsibleDate?.toLocaleString("es-PE", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }),
+  ].filter(Boolean).join(" - ");
   const placeholderImage =
     "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><rect width='100%' height='100%' fill='%23f3f4f6'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-size='20' font-family='Arial, sans-serif'>No image</text></svg>";
   const currentImage = (watch("images")?.[0] ?? "").trim();
@@ -329,6 +350,7 @@ export default function ProductFormBase({
   useEffect(() => stopCamera, []);
 
   const resetForm = () => {
+    previousStockRef.current = null;
     reset(defaults);
     if (mode === "create") void loadNextCode();
     focusCategoryField();
@@ -350,7 +372,7 @@ export default function ProductFormBase({
       aplicaINV: values.aplicaINV === "N" ? "N" as const : "S" as const,
       valorCritico: 0,
       preVentaB: 0,
-      cantidad: Number.isFinite(Number(values.cantidad)) ? Number(values.cantidad) : 0,
+      cantidad: values.aplicaINV === "N" ? 0 : Number.isFinite(Number(values.cantidad)) ? Number(values.cantidad) : 0,
       nombre: values.nombre?.toUpperCase() ?? "",
       unidadMedida: normalizeUnitLabel(values.unidadMedida).toLocaleUpperCase("es-PE") || "UNIDAD",
       aplicaOtraUnidad: false,
@@ -358,6 +380,7 @@ export default function ProductFormBase({
     };
     const saved = await Promise.resolve(onSave(payload));
     if (saved === false) return;
+    previousStockRef.current = null;
 
     if (mode === "create") {
       reset(defaults);
@@ -613,11 +636,6 @@ export default function ProductFormBase({
 
                   <div className="md:col-span-2 grid grid-cols-1 items-start gap-x-3 gap-y-3 md:grid-cols-2">
                     <HookFormInput<ProductFormValues>
-                        name="unidadMedida"
-                        label="Unidad de Medida"
-                        disabled
-                      />
-                    <HookFormInput<ProductFormValues>
                         name="preCosto"
                         label="Precio de Costo"
                         type="number"
@@ -653,32 +671,11 @@ export default function ProductFormBase({
                               : "El precio de venta debe ser mayor a 0",
                         }}
                       />
-                    <HookFormSelect<ProductFormValues>
-                        name="estado"
-                        label="Estado del Producto"
-                        disabled={mode === "create"}
-                        options={[
-                          { value: "ACTIVO", label: "Activo" },
-                          { value: "INACTIVO", label: "Inactivo" },
-                        ]}
-                        rules={{ required: "El estado es obligatorio" }}
-                      />
-                    <label className="flex items-center gap-2 pt-1 text-sm font-medium text-slate-700 md:col-span-2">
-                        <input
-                          type="checkbox"
-                          checked={watch("aplicaINV") !== "N"}
-                          onChange={(event) => {
-                            setValue("aplicaINV", event.target.checked ? "S" : "N", { shouldDirty: true });
-                            void trigger("cantidad");
-                          }}
-                          className="h-4 w-4 rounded border-slate-300"
-                        />
-                        Aplica inventario
-                      </label>
                     <HookFormInput<ProductFormValues>
                         name="cantidad"
                         label="Cantidad en Stock"
                         type="number"
+                        disabled={watch("aplicaINV") === "N"}
                         rules={{
                           valueAsNumber: true,
                           validate: (v) => {
@@ -690,10 +687,47 @@ export default function ProductFormBase({
                           },
                         }}
                       />
-                    <HookFormInput<ProductFormValues>
-                        name="usuario"
-                        label="Usuario Responsable"
-                        disabled
+                    <label className="mt-1 flex min-h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={watch("aplicaINV") !== "N"}
+                        onChange={(event) => {
+                          const enabled = event.target.checked;
+                          if (!enabled) {
+                            previousStockRef.current = getValues("cantidad") ?? null;
+                          }
+                          setValue("aplicaINV", enabled ? "S" : "N", { shouldDirty: true });
+                          setValue("cantidad", enabled ? previousStockRef.current ?? 0 : 0, { shouldDirty: true });
+                          clearErrors("cantidad");
+                          if (enabled) {
+                            window.requestAnimationFrame(() => setFocus("cantidad", { shouldSelect: true }));
+                          } else {
+                            void trigger("cantidad");
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                      Aplica inventario
+                    </label>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Usuario responsable, fecha y hora"
+                      value={responsibleLabel}
+                      InputProps={{ readOnly: true }}
+                      inputProps={{ title: responsibleLabel }}
+                      sx={{ "& .MuiOutlinedInput-input": { fontSize: "0.75rem" } }}
+                      className="mt-1"
+                    />
+                    <HookFormSelect<ProductFormValues>
+                        name="estado"
+                        label="Estado del Producto"
+                        disabled={mode === "create"}
+                        options={[
+                          { value: "ACTIVO", label: "Activo" },
+                          { value: "INACTIVO", label: "Inactivo" },
+                        ]}
+                        rules={{ required: "El estado es obligatorio" }}
                       />
                   </div>
                 </div>

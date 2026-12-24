@@ -140,11 +140,6 @@ const ProductList = () => {
     { key: "codigo", header: "Código" },
     { key: "nombre", header: "Nombre" },
     {
-      key: "usuario",
-      header: "Usuario",
-      render: (row: Product) => row.usuario?.trim() || "—",
-    },
-    {
       key: "cantidad",
       header: "Stock",
 
@@ -152,7 +147,9 @@ const ProductList = () => {
         const stock = Number(row.cantidad ?? 0);
         const critico = Number(row.valorCritico ?? 0);
         const color =
-          stock <= 0
+          !isBienProduct(row)
+            ? "text-black"
+            : stock <= 0
             ? "text-red-600 font-bold"
             : stock <= critico
               ? "text-blue-600 font-bold"
@@ -195,6 +192,11 @@ const ProductList = () => {
       header: "Costo",
       render: (row: Product) => ` ${Number(row.preCosto).toFixed(2)}`,
       tdClassName: "text-right",
+    },
+    {
+      key: "usuario",
+      header: "Usuario",
+      render: (row: Product) => row.usuario?.trim() || "—",
     },
     {
       id: "inversion",

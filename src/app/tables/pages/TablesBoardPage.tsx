@@ -1561,6 +1561,7 @@ function OrderDialogContent({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [showVoidConfirmation, setShowVoidConfirmation] = useState(false);
+  const [voidFromEmptySave, setVoidFromEmptySave] = useState(false);
   const [voidError, setVoidError] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
   const [changedRemotely, setChangedRemotely] = useState(false);
@@ -1773,7 +1774,7 @@ function OrderDialogContent({
         title={
           cost == null ? "Costo no disponible" : `Costo: S/ ${cost.toFixed(2)}`
         }
-        className={`${mobile ? "h-9 min-w-0 w-full rounded px-1 text-center text-sm font-bold focus:border-[#96312a] focus:ring-2 focus:ring-[#96312a]/20" : "h-9 w-20 rounded px-1 text-right text-base pointer-coarse:h-11 lg:text-sm"} border text-slate-800 outline-none ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
+        className={`${mobile ? "h-9 min-w-0 w-full rounded px-1 text-center text-sm font-bold focus:border-[#96312a] focus:ring-2 focus:ring-[#96312a]/20" : "h-9 w-20 rounded px-1 text-center text-base pointer-coarse:h-11 lg:text-sm"} border text-slate-800 outline-none ${invalid ? "border-red-500 bg-red-50" : "border-slate-300 bg-white"}`}
       />
     );
   };
@@ -1799,6 +1800,12 @@ function OrderDialogContent({
   const handleSave = async () => {
     if (isSaving || isVoiding || changedRemotelyRef.current) return;
     if (lines.length === 0) {
+      if (onVoid) {
+        setVoidFromEmptySave(true);
+        setVoidError("");
+        setShowVoidConfirmation(true);
+        return;
+      }
       toast.error("Agrega productos al pedido.");
       return;
     }
@@ -2289,7 +2296,7 @@ function OrderDialogContent({
                             }
                             onBlur={() => finishLineQty(line.item.id)}
                             aria-label={`Cantidad de ${line.item.name}`}
-                            className="h-9 w-20 rounded border border-slate-300 bg-white px-1 text-right text-base text-slate-800 outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 pointer-coarse:h-11 lg:text-sm"
+                            className="h-9 w-20 rounded border border-slate-300 bg-white px-1 text-center text-base text-slate-800 outline-none ring-[#96312a]/20 focus:border-[#96312a] focus:ring-2 pointer-coarse:h-11 lg:text-sm"
                           />
                           <button
                             type="button"
@@ -2382,6 +2389,7 @@ function OrderDialogContent({
             <button
               type="button"
               onClick={() => {
+                setVoidFromEmptySave(false);
                 setVoidError("");
                 setShowVoidConfirmation(true);
               }}
@@ -2423,14 +2431,16 @@ function OrderDialogContent({
         }}
       >
         <DialogTitle id="void-order-title" sx={{ pb: 1, fontWeight: 700 }}>
-          {onVoid ? "¿Anular pedido?" : "¿Descartar borrador?"}
+          {voidFromEmptySave ? "¿Guardar sin productos?" : onVoid ? "¿Anular pedido?" : "¿Descartar borrador?"}
         </DialogTitle>
         <DialogContent>
           <p
             id="void-order-description"
             className="text-sm leading-relaxed text-slate-600"
           >
-            {onVoid
+            {voidFromEmptySave
+              ? "Al quitar todos los productos, el pedido quedará anulado y se liberará la mesa."
+              : onVoid
               ? `El pedido de ${mesaLabel(table)} quedará anulado.`
               : "Se perderán los cambios de este pedido sin guardar."}
           </p>
@@ -2461,7 +2471,7 @@ function OrderDialogContent({
             onClick={() => void handleVoid()}
             sx={{ flex: 1, minHeight: 44, textTransform: "none" }}
           >
-            {isVoiding ? "Anulando…" : onVoid ? "Anular pedido" : "Descartar"}
+            {isVoiding ? "Anulando…" : voidFromEmptySave ? "Anular y liberar" : onVoid ? "Anular pedido" : "Descartar"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -3466,9 +3476,7 @@ export default function TablesBoardPage() {
           selectionFromApi.revision,
         );
 
-        toast.success(
-          `Union: ${mesaIds.map((id) => resolveTableLabelById(id)).join(" + ")}`,
-        );
+        toast.success("Selección de mesas completada.");
       };
 
       openDialog({

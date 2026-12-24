@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Wallet,
   ReceiptText,
+  BookOpen,
   Wrench,
   Settings,
 } from "lucide-react";
@@ -31,7 +32,7 @@ export default function MainLayout() {
   const navigate = useNavigate();
   const navigation = useNavigation();
   const permissions = usePermissionStore((s) => s.permissions);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
     if (mobileOpen && permissions.includes("VENTAS.MESAS")) {
@@ -467,6 +468,11 @@ export default function MainLayout() {
       label: "Control de Caja",
       to: "/cash_flow_control",
       icon: <Wallet size={18} />,
+    },
+    {
+      label: "Contabilidad",
+      to: "/accounting",
+      icon: <BookOpen size={18} />,
     },
     {
       label: "Resumen de boletas",

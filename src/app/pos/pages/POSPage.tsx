@@ -90,6 +90,7 @@ interface NotaDetalleApi {
   detalleCantidad?: unknown;
   cantidad?: unknown;
   detallePrecio?: unknown;
+  detalleImporte?: unknown;
   precioUnitario?: unknown;
   precio?: unknown;
   detalleCosto?: unknown;
@@ -167,7 +168,7 @@ type PosPaymentFormValues = PosPaymentDraft & {
 
 const newPaymentFormValues = (): PosPaymentFormValues => ({
   docTypeCode: "03",
-  paymentMethod: "EFECTIVO",
+  paymentMethod: "(SELECCIONE)",
   clienteId: null,
   customerName: "",
   customerId: "",
@@ -412,8 +413,14 @@ const mapSavedSaleItems = (
       0.05 &&
     Math.abs(roundCurrency(detailTotal) - productsTotal) > 0.05
   )
-    mapped.forEach((item) => {
-      item.precio = roundCurrency(item.precio * historicalFactor);
+    mapped.forEach((item, index) => {
+      const savedAmount = Number(detail[index]?.detalleImporte);
+      const grossAmount = Number.isFinite(savedAmount) && savedAmount > 0
+        ? roundCurrency(savedAmount * historicalFactor)
+        : null;
+      item.precio = grossAmount !== null && item.cantidad > 0
+        ? roundCurrency(grossAmount / item.cantidad)
+        : roundCurrency(item.precio * historicalFactor);
     });
   return mapped;
 };
@@ -941,7 +948,7 @@ const POSPage = () => {
   const savingSaleRef = useRef(false);
   const [paymentDraft, setPaymentDraft] = useState<PosPaymentDraft>({
     docTypeCode: "03",
-    paymentMethod: "EFECTIVO",
+    paymentMethod: "(SELECCIONE)",
     clienteId: null,
     customerName: "",
     customerId: "",
@@ -1309,7 +1316,7 @@ const POSPage = () => {
           docTypeCode: type,
           paymentMethod: normalizeText(
             header.notaFormaPago,
-            "EFECTIVO",
+            "(SELECCIONE)",
           ) as PosPaymentFormValues["paymentMethod"],
           clienteId: toPositiveInt(header.clienteId, 0) || null,
           customerName: normalizeText(header.clienteNombre),
@@ -2201,9 +2208,7 @@ const POSPage = () => {
           ? (emission.archivos as Record<string, unknown>)
           : null;
       if (paymentDraft.docTypeCode === "03") {
-        toast.success(
-          "Venta registrada. La boleta quedó pendiente para el resumen.",
-        );
+        toast.success("Se registró correctamente.");
       } else if (paymentDraft.docTypeCode === "01" && !accepted) {
         const message =
           typeof emission?.mensaje === "string"
@@ -2218,31 +2223,22 @@ const POSPage = () => {
           );
           navigate(`/sales/order_notes/${saleId}/view`);
         } else {
-          toast.success("Venta registrada y factura aceptada por SUNAT.");
+          toast.success("Se registró correctamente.");
           if (files?.ok === false)
             toast.warning(
               "Factura aceptada, pero sus archivos están pendientes de guardar.",
             );
         }
       } else {
-        toast.success("Venta registrada correctamente.");
+        toast.success("Se registró correctamente.");
       }
       if (
         paymentDraft.docTypeCode !== "01" ||
         (accepted && registration?.ok === true)
       ) {
         void printSavedSale(saleId, user, tasaIgv)
-          .then(() =>
-            toast.success("Comprobante enviado a la impresora por el agente."),
-          )
           .catch((error: unknown) => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : "No se pudo enviar el comprobante a imprimir.";
-            toast.warning(
-              `Venta ${saleId} guardada. ${message} Revisa la impresora antes de reintentar desde Nota pedidos.`,
-            );
+            console.error("No se pudo imprimir automáticamente el comprobante", error);
           });
       }
     } catch (error) {
@@ -2284,6 +2280,7 @@ const POSPage = () => {
   };
 
   const handleOpenCreateClientModal = () => {
+    if (isReadOnly) return;
     openDialog({
       title: "",
       maxWidth: "lg",
@@ -2420,28 +2417,44 @@ const POSPage = () => {
     setVoidingViewedSale(true);
     try {
       let confirmText = isReceipt
-        ? "¿Anular esta boleta? Si ya fue enviada, deberá enviar su baja desde Resumen de boletas."
+        ? "¿Deseas anular esta boleta?"
         : "¿Anular esta proforma?";
       if (isInvoice) {
         const validation = await apiRequest<unknown>({ url: buildApiUrl(`/Nota/${id}/factura/anulacion/validar`), method: "GET", fallback: null });
         if (!isRecord(validation) || validation.ok !== true) { toast.error(messageFrom(validation) || "No se pudo validar la factura."); return; }
         confirmText = `¿Anular la factura ${normalizeText(validation.factura)} mediante una nota de crédito por S/ ${Number(validation.total ?? 0).toFixed(2)}?`;
       }
-      if (!window.confirm(confirmText)) return;
-      const result = await apiRequest<unknown>({
-        url: buildApiUrl(isInvoice ? `/Nota/${id}/factura/anular` : `/Nota/${id}/anular-local`),
-        method: "POST", fallback: null,
+      openDialog({
+        title: isInvoice ? "Anular factura" : isReceipt ? "Anular boleta" : "Anular proforma",
+        content: <p className="text-sm text-slate-700">{confirmText}</p>,
+        confirmText: "Anular",
+        cancelText: "Cancelar",
+        maxWidth: "xs",
+        onConfirm: async () => {
+          if (voidingViewedSaleRef.current || voidOutcomeUnknown) return false;
+          voidingViewedSaleRef.current = true;
+          setVoidingViewedSale(true);
+          try {
+            const result = await apiRequest<unknown>({
+              url: buildApiUrl(isInvoice ? `/Nota/${id}/factura/anular` : `/Nota/${id}/anular-local`),
+              method: "POST", fallback: null,
+            });
+            if (!isRecord(result) || result.ok !== true) {
+              const response = isRecord(result) && isRecord(result.response) ? result.response : null;
+              const data = response && isRecord(response.data) ? response.data : null;
+              const uncertain = isInvoice && (!response || Number(response.status) >= 500 || data?.conciliacionPendiente === true);
+              if (uncertain) setVoidOutcomeUnknown(true);
+              toast.error(messageFrom(result) || (uncertain ? "No se pudo confirmar el resultado. No vuelva a enviarlo; consulte y concilie el intento." : "No se pudo anular el documento."));
+              return false;
+            }
+            toast.success(normalizeText(result.mensaje, "Documento anulado correctamente."));
+            navigate("/sales/order_notes");
+          } finally {
+            voidingViewedSaleRef.current = false;
+            setVoidingViewedSale(false);
+          }
+        },
       });
-      if (!isRecord(result) || result.ok !== true) {
-        const response = isRecord(result) && isRecord(result.response) ? result.response : null;
-        const data = response && isRecord(response.data) ? response.data : null;
-        const uncertain = isInvoice && (!response || Number(response.status) >= 500 || data?.conciliacionPendiente === true);
-        if (uncertain) setVoidOutcomeUnknown(true);
-        toast.error(messageFrom(result) || (uncertain ? "No se pudo confirmar el resultado. No vuelva a enviarlo; consulte y concilie el intento." : "No se pudo anular el documento."));
-        return;
-      }
-      toast.success(normalizeText(result.mensaje, "Documento anulado correctamente."));
-      navigate("/sales/order_notes");
     } finally {
       voidingViewedSaleRef.current = false;
       setVoidingViewedSale(false);
@@ -2848,6 +2861,11 @@ const POSPage = () => {
                         name="paymentMethod"
                         label="Forma pago"
                         disabled={isReadOnly}
+                        rules={{
+                          validate: (value) =>
+                            (Boolean(value) && value !== "(SELECCIONE)") ||
+                            "Selecciona una forma de pago.",
+                        }}
                         onChange={(event) => {
                           setPaymentFormValue("paymentDeposit", "");
                           if (event.target.value === "TARJETA" && paymentMethod !== "TARJETA") {
@@ -2996,7 +3014,8 @@ const POSPage = () => {
                       )}
                       <button
                         type="button"
-                        className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                        disabled={isReadOnly}
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                         onClick={handleOpenCreateClientModal}
                       >
                         <UserPlus className="h-4 w-4" />

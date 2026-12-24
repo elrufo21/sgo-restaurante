@@ -24,6 +24,7 @@ export interface Product {
   aplicaINV: "bien" | "servicio" | "S" | "N";
   cantidad: number;
   usuario: string;
+  fecha?: string | null;
   estado: "ACTIVO" | "INACTIVO" | "archivado";
   images?: string[];
   unidadesAlternas?: ProductUnitOption[];

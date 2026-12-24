@@ -1,4 +1,4 @@
-import { ArrowRight, FileBadge2, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowRight, FileBadge2, ShieldCheck, UsersRound, ClipboardCheck } from "lucide-react";
 import { useNavigate } from "react-router";
 import { usePermissionStore } from "@/shared/security/permissionStore";
 
@@ -14,6 +14,7 @@ export default function ConfigurationDashboard() {
       route: "/configuration/billing",
       permission: "CONFIGURACION.FACTURACION",
     },
+    { title: "Validación de comprobantes", desc: "Configura la revisión de comprobantes pendientes.", icon: <ClipboardCheck className="w-10 h-10 text-[#B23636]" />, route: "/configuration/comprobantes", permission: "CONFIGURACION.FACTURACION" },
     { title: "Permisos por área", desc: "Configura los accesos de cada área.", icon: <ShieldCheck className="w-10 h-10 text-[#B23636]" />, route: "/configuration/permissions", permission: "CONFIGURACION.PERMISOS" },
     { title: "Permisos por usuario", desc: "Configura las excepciones de cada usuario.", icon: <UsersRound className="w-10 h-10 text-[#B23636]" />, route: "/configuration/permissions-users", permission: "CONFIGURACION.PERMISOS" },
   ].filter((item) => permissions.includes(item.permission));

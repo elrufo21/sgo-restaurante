@@ -258,10 +258,6 @@ export default function BoletasSummaryPage() {
     });
   }, [fetchSentSummaries, sentDateFrom, sentDateTo]);
 
-  const handleRefreshSentSummaries = useCallback(() => {
-    requestSentSummaries();
-  }, [requestSentSummaries]);
-
   const handleSearchSentSummaries = useCallback(() => {
     requestSentSummaries();
   }, [requestSentSummaries]);
@@ -1262,14 +1258,6 @@ export default function BoletasSummaryPage() {
                 >
                   <Search className="h-4 w-4" />
                   Buscar
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                  onClick={handleRefreshSentSummaries}
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Actualizar
                 </button>
                 <button
                   type="button"

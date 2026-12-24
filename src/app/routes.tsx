@@ -11,6 +11,7 @@ import sendNoteRoutes from "./sendNote/routes";
 import boletasSummaryRoutes from "./boletasSummary/routes";
 import configurationRoutes from "./configuration/routes";
 import tablesRoutes from "./tables/routes";
+import accountingRoutes from "./accounting/routes";
 import MainLayout from "./layout/MainLayout";
 import { RedirectIfAuthenticated, RequireAuth } from "./guards/AuthGuard";
 import LoginPage from "@/app/auth/pages/LoginPage";
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
       ...sendNoteRoutes, // legacy direct routes
       ...boletasSummaryRoutes,
       ...tablesRoutes,
+      ...accountingRoutes,
       { path: "tables", element: <Navigate to="/sales/tables" replace /> },
       ...configurationRoutes,
       ...maintenanceRoutes,

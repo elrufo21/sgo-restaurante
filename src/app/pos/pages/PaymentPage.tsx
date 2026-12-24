@@ -2621,9 +2621,7 @@ const PaymentPage = () => {
       return;
     } else if (docTypeCode === "01") {
       if (facturaAceptada) {
-        toast.success(
-          facturaMsjSunat || "Factura creada y aceptada por SUNAT.",
-        );
+        toast.success("Se registró correctamente.");
       } else if (facturaCodSunat || facturaMsjSunat) {
         const detail = [facturaCodSunat, facturaMsjSunat]
           .filter(Boolean)
@@ -2638,9 +2636,9 @@ const PaymentPage = () => {
         );
       }
     } else {
-      toast.success(docTypeCode === "03" ? "Venta registrada. La boleta quedó pendiente para el resumen." : "Pago registrado");
+      toast.success("Se registró correctamente.");
     }
-    void handlePrint({ skipConfirmedCheck: true });
+    void handlePrint({ skipConfirmedCheck: true, silent: true });
   };
 
   const handleBackToPos = (ev?: MouseEvent) => {
@@ -2977,7 +2975,7 @@ const PaymentPage = () => {
     }
   }, [createComprobanteBlob, downloadComprobante, getComprobanteFileName]);
 
-  const handlePrint = async (options?: { skipConfirmedCheck?: boolean }) => {
+  const handlePrint = async (options?: { skipConfirmedCheck?: boolean; silent?: boolean }) => {
     const skipConfirmedCheck = options?.skipConfirmedCheck === true;
     if (!skipConfirmedCheck && !isConfirmed) {
       toast.error("Debe confirmar el documento antes de imprimir.");
@@ -2999,8 +2997,12 @@ const PaymentPage = () => {
       setIsPrinting(true);
       const blob = await createComprobanteBlob();
       await printWithAgent(blob, "comprobante");
-      toast.success("Comprobante enviado a la impresora por el agente.");
+      if (!options?.silent) toast.success("Comprobante enviado a la impresora por el agente.");
     } catch (error) {
+      if (options?.silent) {
+        console.error("No se pudo imprimir automáticamente el comprobante", error);
+        return;
+      }
       const message =
         error instanceof Error ? error.message : "No se pudo imprimir";
       toast.error(message);

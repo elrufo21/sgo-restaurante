@@ -45,6 +45,7 @@ interface DataTableProps<T extends RowData> {
   tdClassName?: string | ((cell: Cell<T, unknown>) => string | undefined);
   toolbarLeading?: ReactNode;
   renderFilters?: ReactNode;
+  renderHeaderFilterCell?: (columnId: string) => ReactNode;
   toolbarAction?: ReactNode;
   isLoading?: boolean;
   emptyMessage?: string;
@@ -137,6 +138,7 @@ export default function DataTable<T extends RowData>({
   tdClassName,
   toolbarLeading,
   renderFilters,
+  renderHeaderFilterCell,
   toolbarAction,
   isLoading = false,
   emptyMessage = "No hay datos para mostrar.",
@@ -482,6 +484,7 @@ export default function DataTable<T extends RowData>({
                             header.column.columnDef.header,
                             header.getContext(),
                           )}
+                      {!header.isPlaceholder && renderHeaderFilterCell?.(header.column.id)}
                     </th>
                   );
                 })}
