@@ -14,6 +14,7 @@ import {
   Settings,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Dialog from "@mui/material/Dialog";
 import { toast } from "@/shared/ui/toast";
 import UserFormBase from "@/app/maintenance/users/components/UserFormBase";
 import { PASSWORD_EXPIRATION_LOCK_ENABLED } from "@/shared/config/api";
@@ -31,6 +32,17 @@ const PASSWORD_POLICY_MESSAGE =
 export default function MainLayout() {
   const navigate = useNavigate();
   const navigation = useNavigation();
+  const location = useLocation();
+  const loadingTables = navigation.state !== "idle" && navigation.location?.pathname === "/sales/tables";
+  const [slowTablesLoading, setSlowTablesLoading] = useState(false);
+  useEffect(() => {
+    if (!loadingTables) {
+      setSlowTablesLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowTablesLoading(true), 12000);
+    return () => window.clearTimeout(timer);
+  }, [loadingTables]);
   const permissions = usePermissionStore((s) => s.permissions);
   const [open, setOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -44,7 +56,7 @@ export default function MainLayout() {
   const closeMenuRef = useRef<HTMLButtonElement>(null);
   const userMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState(""); // 🔍 buscador
-  const { pathname } = useLocation();
+  const { pathname } = location;
   const matches = useMatches();
   const currentRoute = [...matches].reverse().find((match) =>
     (match.handle as { breadcrumb?: { label: string }[] } | undefined)?.breadcrumb?.length,
@@ -689,11 +701,27 @@ export default function MainLayout() {
 
         <main className="app-main-scroll min-h-0 min-w-0 flex-1 overflow-auto bg-slate-100 px-[var(--app-shell-main-px)] py-[var(--app-shell-main-py)]">
           <div className="mx-auto w-full max-w-[var(--app-shell-content-max)]">
-            {navigation.state !== "idle" && navigation.location?.pathname === "/sales/tables" && (
-              <div role="status" aria-label="Cargando mesas" className="mb-3 flex justify-center rounded-lg border border-cyan-200 bg-white px-4 py-3 text-cyan-700 shadow-sm">
-                <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin motion-reduce:animate-none" />
+            <Dialog
+              open={loadingTables}
+              aria-labelledby="loading-tables-title"
+            >
+              <div role="status" aria-live="polite" className="flex min-w-64 flex-col items-center gap-3 px-8 py-7 text-center">
+                <LoaderCircle aria-hidden="true" className="h-9 w-9 animate-spin text-cyan-700 motion-reduce:animate-none" />
+                <p id="loading-tables-title" className="text-base font-semibold text-slate-800">Cargando mesas...</p>
+                <p className="text-sm text-slate-500">
+                  {slowTablesLoading ? "La carga está tardando más de lo esperado." : "Espera un momento."}
+                </p>
+                {slowTablesLoading && (
+                  <button
+                    type="button"
+                    className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    onClick={() => navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: location.state })}
+                  >
+                    Cancelar
+                  </button>
+                )}
               </div>
-            )}
+            </Dialog>
             <Outlet />
           </div>
         </main>
