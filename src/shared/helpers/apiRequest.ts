@@ -1,3 +1,4 @@
+import { getConfigurationAccess } from "@/app/configuration/configurationAccess";
 import axios, { type AxiosRequestConfig, type Method } from "axios";
 import { API_BASE_URL } from "@/shared/config/api";
 import { mesasClientId } from "@/app/tables/realtime/mesasEvents";
@@ -89,6 +90,10 @@ export async function apiRequest<
 }: ApiRequestParams<TBody, TFallback>): Promise<TResponse | TFallback> {
   try {
     const headers = withAuthHeader(config.headers, url);
+    const configurationToken = getConfigurationAccess();
+    if (configurationToken && shouldAttachAuth(url)) {
+      (headers as Record<string, string | number | boolean>)["X-Configuracion-Token"] = configurationToken;
+    }
     if (shouldAttachAuth(url) && /\/api\/v1\/(mesa|nota)(?:\/|\?|$)/i.test(url) && method.toUpperCase() !== "GET") {
       (headers as Record<string, string | number | boolean>)["X-Mesas-Cliente"] = mesasClientId;
     }
@@ -108,7 +113,7 @@ export async function apiRequest<
     }
     return result;
   } catch (err) {
-    console.error("⚠️ Error del api", err);
+    if (!/\/configuracion-acceso(?:\?|$)/i.test(url)) console.error("⚠️ Error del api", err);
     return err as TResponse | TFallback;
   }
 }

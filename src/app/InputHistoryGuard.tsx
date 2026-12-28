@@ -116,7 +116,12 @@ const enforceUppercaseValue = (field: FormFieldElement) => {
   const selectionStart = field.selectionStart;
   const selectionEnd = field.selectionEnd;
 
-  field.value = upperValue;
+  // Use the native setter so React still detects the user's input event.
+  const prototype = field instanceof HTMLTextAreaElement
+    ? HTMLTextAreaElement.prototype
+    : HTMLInputElement.prototype;
+  const nativeValueSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+  nativeValueSetter?.call(field, upperValue);
 
   if (selectionStart === null || selectionEnd === null) return;
   try {
@@ -151,7 +156,7 @@ const hardenField = (
 ) => {
   if (!isTextLikeField(field)) return;
 
-  if (isHistoryGuardDisabled(field) || isInsideDialog(field)) {
+  if (isHistoryGuardDisabled(field)) {
     clearManagedUppercaseStyle(field);
     if (field.hasAttribute("data-history-managed-readonly")) {
       field.removeAttribute("readonly");
@@ -160,7 +165,11 @@ const hardenField = (
     return;
   }
 
-  applyUppercaseBehavior(field);
+  if (isInsideDialog(field)) {
+    clearManagedUppercaseStyle(field);
+  } else {
+    applyUppercaseBehavior(field);
+  }
   const shouldSkipReadonly = Boolean(options?.skipReadonly);
 
   if (field instanceof HTMLInputElement) {
@@ -286,7 +295,7 @@ export function InputHistoryGuard() {
         return;
       }
 
-      if (isHistoryGuardDisabled(target) || isInsideDialog(target)) {
+      if (isHistoryGuardDisabled(target)) {
         if (target.hasAttribute("data-history-managed-readonly")) {
           target.removeAttribute("readonly");
           target.removeAttribute("data-history-managed-readonly");

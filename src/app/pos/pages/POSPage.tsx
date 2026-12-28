@@ -58,6 +58,7 @@ import {
   buildSaleMonetarySummary,
   normalizeSunatUnitCode,
   roundCurrency,
+  resolveSavedSalePrices,
   validateSaleMonetarySummary,
 } from "@/shared/helpers/saleMonetary";
 
@@ -90,6 +91,7 @@ interface NotaDetalleApi {
   detalleCantidad?: unknown;
   cantidad?: unknown;
   detallePrecio?: unknown;
+  detallePrecioVenta?: unknown;
   detalleImporte?: unknown;
   precioUnitario?: unknown;
   precio?: unknown;
@@ -388,41 +390,13 @@ const mapSavedSaleItems = (
     );
     return { ...item, precio: Number.isFinite(savedPrice) ? savedPrice : 0 };
   });
-  const detailTotal = mapped.reduce(
-    (sum, item) => sum + item.precio * item.cantidad,
-    0,
-  );
-  const documentTotal = Number(header.notaTotal ?? 0);
-  const storedSubtotal = Number(header.notaSubtotal ?? 0);
-  const historicalFactor =
-    storedSubtotal > 0 && documentTotal >= storedSubtotal
-      ? documentTotal / storedSubtotal
-      : 1;
-  const isProforma = normalizeText(header.notaDocu)
-    .toUpperCase()
-    .includes("PROFORMA");
-  const productsTotal = roundCurrency(
-    documentTotal - (Number(header.notaMovilidad) || 0) -
-      (Number(header.notaAdicional) || 0) + (Number(header.notaDescuento) || 0) -
-      (Number(header.icbper) || 0),
-  );
-  if (
-    !isProforma &&
-    productsTotal > 0 &&
-    Math.abs(roundCurrency(detailTotal * historicalFactor) - productsTotal) <=
-      0.05 &&
-    Math.abs(roundCurrency(detailTotal) - productsTotal) > 0.05
-  )
-    mapped.forEach((item, index) => {
-      const savedAmount = Number(detail[index]?.detalleImporte);
-      const grossAmount = Number.isFinite(savedAmount) && savedAmount > 0
-        ? roundCurrency(savedAmount * historicalFactor)
-        : null;
-      item.precio = grossAmount !== null && item.cantidad > 0
-        ? roundCurrency(grossAmount / item.cantidad)
-        : roundCurrency(item.precio * historicalFactor);
-    });
-  return mapped;
+  const prices = resolveSavedSalePrices(header, mapped.map((item, index) => ({
+    quantity: item.cantidad,
+    unitPrice: item.precio,
+    netAmount: detail[index].detalleImporte,
+    originalPrice: detail[index].detallePrecioVenta,
+  })));
+  return mapped.map((item, index) => ({ ...item, precio: prices[index] }));
 };
 
 const buildSavedSaleTicket = (
@@ -2017,6 +1991,7 @@ const POSPage = () => {
         detalleDescripcion: item.nombre,
         detalleCosto: Number(line.unitPriceWithoutIgv.toFixed(6)),
         detallePrecio: Number(line.unitPriceWithoutIgv.toFixed(6)),
+        detallePrecioVenta: roundCurrency(Number(item.precio)),
         detalleImporte: Number(line.importeWithoutIgv.toFixed(2)),
         detalleEstado: "PENDIENTE",
         cantidadSaldo: 0,

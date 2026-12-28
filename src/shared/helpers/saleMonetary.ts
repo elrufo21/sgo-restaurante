@@ -16,6 +16,66 @@ export const roundUnitValue = (value: number) => {
 export const sumCurrency = (values: number[]) =>
   roundCurrency(values.reduce((acc, value) => acc + value, 0));
 
+type SavedPriceLine = {
+  quantity: number;
+  unitPrice: number;
+  netAmount: unknown;
+  originalPrice: unknown;
+};
+
+// Previously saved sales stored only rounded net amounts. Recover their gross
+// prices when possible, and prefer the original price snapshot for new sales.
+export const resolveSavedSalePrices = (
+  header: Record<string, unknown>,
+  lines: SavedPriceLine[],
+): number[] => {
+  const hasOriginal = (line: SavedPriceLine) =>
+    line.originalPrice != null && Number.isFinite(Number(line.originalPrice));
+  const prices = lines.map((line) => hasOriginal(line) ? Number(line.originalPrice) : line.unitPrice);
+  if (!lines.length || lines.every(hasOriginal)) return prices;
+
+  const total = Number(header.notaTotal ?? 0);
+  const subtotal = Number(header.notaSubtotal ?? 0);
+  const factor = subtotal > 0 && total >= subtotal ? total / subtotal : 1;
+  const productsTotal = roundCurrency(total - (Number(header.notaMovilidad) || 0) -
+    (Number(header.notaAdicional) || 0) + (Number(header.notaDescuento) || 0) -
+    (Number(header.icbper) || 0));
+  const netTotal = sumCurrency(lines.map((line) => line.unitPrice * line.quantity));
+  if (String(header.notaDocu ?? "").toUpperCase().includes("PROFORMA") ||
+    productsTotal <= 0 || Math.abs(roundCurrency(netTotal * factor) - productsTotal) > 0.05 ||
+    Math.abs(netTotal - productsTotal) <= 0.05) return prices;
+
+  lines.forEach((line, index) => {
+    if (hasOriginal(line)) return;
+    const amount = Number(line.netAmount);
+    prices[index] = Number.isFinite(amount) && amount > 0 && line.quantity > 0
+      ? roundCurrency(roundCurrency(amount * factor) / line.quantity)
+      : roundCurrency(line.unitPrice * factor);
+  });
+
+  // Reconcile a small historical rounding difference only when exactly one
+  // candidate also reproduces the stored fiscal amounts.
+  if ([header.notaMovilidad, header.notaAdicional, header.notaDescuento, header.icbper].some(value => Number(value) !== 0 && value != null)) return prices;
+  const currentTotal = sumCurrency(lines.map((line, index) => roundCurrency(line.quantity * prices[index])));
+  const difference = roundCurrency(productsTotal - currentTotal);
+  if (Math.abs(difference) !== 0.01) return prices;
+
+  const candidates = lines.flatMap((line, index) => {
+    if (hasOriginal(line) || line.quantity <= 0) return [];
+    const adjusted = roundCurrency(prices[index] + difference / line.quantity);
+    if (adjusted < 0 || roundCurrency(line.quantity * adjusted) - roundCurrency(line.quantity * prices[index]) === 0) return [];
+    const candidate = prices.map((price, i) => i === index ? adjusted : price);
+    if (sumCurrency(lines.map((l, i) => roundCurrency(l.quantity * candidate[i]))) !== productsTotal) return [];
+    const monetary = buildSaleMonetarySummary({
+      lines: lines.map((l, i) => ({ quantity: l.quantity, unitPrice: candidate[i] })),
+      porcentajeIgv: (factor - 1) * 100,
+      targetTotalWithIgv: productsTotal,
+    });
+    return monetary.lines.every((l, i) => lines[i].netAmount != null && l.importeWithoutIgv === Number(lines[i].netAmount)) ? [candidate] : [];
+  });
+  return candidates.length === 1 ? candidates[0] : prices;
+};
+
 const allocateAmountProportionally = (weights: number[], targetAmount: number) => {
   if (!weights.length) return [];
 

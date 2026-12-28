@@ -38,6 +38,7 @@ import {
   buildSaleMonetarySummary,
   normalizeSunatUnitCode,
   roundCurrency,
+  resolveSavedSalePrices,
   validateSaleMonetarySummary,
 } from "@/shared/helpers/saleMonetary";
 
@@ -49,6 +50,7 @@ type NotaDetallePayload = {
   detalleDescripcion: string;
   detalleCosto: number;
   detallePrecio: number;
+  detallePrecioVenta: number;
   detalleImporte: number;
   detalleEstado?: string;
   valorUM?: number;
@@ -1166,7 +1168,15 @@ const PaymentPage = () => {
         throw new Error("No se pudo obtener los detalles de la nota.");
       }
 
+      const savedHeader = (notaResponse as any)?.nota ?? notaResponse ?? {};
       const mappedItems = detallesResponse.map(mapApiDetalleToItem);
+      const prices = resolveSavedSalePrices(savedHeader as Record<string, unknown>, mappedItems.map((item, index) => ({
+        quantity: item.cantidad,
+        unitPrice: Number(detallesResponse[index].detallePrecio ?? item.precio),
+        netAmount: detallesResponse[index].detalleImporte,
+        originalPrice: detallesResponse[index].detallePrecioVenta,
+      })));
+      mappedItems.forEach((item, index) => { item.precio = prices[index]; });
       setPurchasedItems(mappedItems);
       setPaidTotals(computeTotalsFromItems(mappedItems));
       setServerItems(mappedItems);
@@ -2064,6 +2074,7 @@ const PaymentPage = () => {
           detalleDescripcion: item.nombre,
           detalleCosto: detallePrecio,
           detallePrecio,
+          detallePrecioVenta: roundCurrency(Number(item.precio)),
           detalleImporte,
           detalleEstado: "PENDIENTE",
           cantidadSaldo: 0,
@@ -2185,6 +2196,7 @@ const PaymentPage = () => {
           detalleDescripcion: baseDetalle.detalleDescripcion,
           detalleCosto: baseDetalle.detalleCosto,
           detallePrecio: baseDetalle.detallePrecio,
+          detallePrecioVenta: baseDetalle.detallePrecioVenta,
           detalleImporte: baseDetalle.detalleImporte,
           detalleEstado: baseDetalle.detalleEstado,
           valorUM: baseDetalle.valorUM,

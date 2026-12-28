@@ -134,8 +134,6 @@ export default function ProductFormBase({
     watch,
     getValues,
     setError,
-    clearErrors,
-    trigger,
     formState: { isSubmitting },
   } = formMethods;
   const openDialog = useDialogStore((s) => s.openDialog);
@@ -462,7 +460,7 @@ export default function ProductFormBase({
             <div className="px-6 pb-6 pt-24 sm:p-8">
               {mode === "create" && codeError && <p role="alert" className="mb-4 text-sm text-red-700">No se pudo obtener el siguiente código. <button type="button" className="underline" onClick={() => void loadNextCode()}>Reintentar</button></p>}
               <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                <div className="grid grid-cols-1 content-start gap-x-6 gap-y-4 self-start md:grid-cols-2 lg:col-span-2">
+                <div className="grid grid-cols-1 content-start gap-x-6 gap-y-4 self-start md:grid-cols-2 lg:col-span-2 [&_.MuiOutlinedInput-root]:min-h-10">
                   <div
                     ref={categoryFieldRef}
                     className="flex min-w-0 items-start gap-2"
@@ -676,16 +674,7 @@ export default function ProductFormBase({
                         label="Cantidad en Stock"
                         type="number"
                         disabled={watch("aplicaINV") === "N"}
-                        rules={{
-                          valueAsNumber: true,
-                          validate: (v) => {
-                            const empty = v === null || v === undefined || String(v).trim() === "" || Number.isNaN(Number(v));
-                            if (getValues("aplicaINV") === "N") {
-                              return empty || (Number.isFinite(Number(v)) && Number(v) >= 0) || "Ingresa una cantidad válida, mayor o igual a cero";
-                            }
-                            return (!empty && Number.isFinite(Number(v)) && Number(v) > 0) || "El stock debe ser mayor a cero cuando aplica inventario";
-                          },
-                        }}
+                        rules={{ valueAsNumber: true }}
                       />
                     <label className="mt-1 flex min-h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700">
                       <input
@@ -698,27 +687,25 @@ export default function ProductFormBase({
                           }
                           setValue("aplicaINV", enabled ? "S" : "N", { shouldDirty: true });
                           setValue("cantidad", enabled ? previousStockRef.current ?? 0 : 0, { shouldDirty: true });
-                          clearErrors("cantidad");
                           if (enabled) {
                             window.requestAnimationFrame(() => setFocus("cantidad", { shouldSelect: true }));
-                          } else {
-                            void trigger("cantidad");
                           }
                         }}
                         className="h-4 w-4 rounded border-slate-300"
                       />
                       Aplica inventario
                     </label>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label="Usuario responsable, fecha y hora"
-                      value={responsibleLabel}
-                      InputProps={{ readOnly: true }}
-                      inputProps={{ title: responsibleLabel }}
-                      sx={{ "& .MuiOutlinedInput-input": { fontSize: "0.75rem" } }}
-                      className="mt-1"
-                    />
+                    <div className="mt-1">
+                      <TextField
+                        fullWidth
+                        size="small"
+                        label="Usuario responsable, fecha y hora"
+                        value={responsibleLabel}
+                        InputProps={{ readOnly: true }}
+                        inputProps={{ title: responsibleLabel }}
+                        sx={{ "& .MuiOutlinedInput-input": { fontSize: "0.75rem" } }}
+                      />
+                    </div>
                     <HookFormSelect<ProductFormValues>
                         name="estado"
                         label="Estado del Producto"
