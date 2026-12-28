@@ -74,18 +74,6 @@ export function HookFormSelect<T extends FieldValues>({
               return;
             }
 
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              focusPreviousInput(source);
-              return;
-            }
-
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              focusNextInput(source);
-              return;
-            }
-
             if (event.key === "Enter") {
               event.preventDefault();
               const moved = focusNextInput(source);

@@ -124,19 +124,6 @@ export function HookFormInput<T extends FieldValues>({
               return;
             }
             const source = event.target as HTMLElement;
-            const input = event.target as HTMLInputElement;
-
-            const shouldMoveHorizontal = (
-              direction: "left" | "right",
-            ): boolean => {
-              const start = input.selectionStart;
-              const end = input.selectionEnd;
-              if (start === null || end === null) return true;
-              if (start !== end) return false;
-              return direction === "left"
-                ? start === 0
-                : end === input.value.length;
-            };
 
             if (event.key === "ArrowUp") {
               event.preventDefault();
@@ -145,18 +132,6 @@ export function HookFormInput<T extends FieldValues>({
             }
 
             if (event.key === "ArrowDown") {
-              event.preventDefault();
-              focusNextInput(source);
-              return;
-            }
-
-            if (event.key === "ArrowLeft" && shouldMoveHorizontal("left")) {
-              event.preventDefault();
-              focusPreviousInput(source);
-              return;
-            }
-
-            if (event.key === "ArrowRight" && shouldMoveHorizontal("right")) {
               event.preventDefault();
               focusNextInput(source);
               return;

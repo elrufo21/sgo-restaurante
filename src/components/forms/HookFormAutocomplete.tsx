@@ -21,7 +21,6 @@ import {
 } from "react";
 import {
   focusNextInput,
-  focusPreviousInput,
 } from "@/shared/helpers/focusNextInput";
 
 type BaseOption = {
@@ -225,38 +224,7 @@ export function HookFormAutocomplete<
   ]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const isPopupOpen =
-      event.currentTarget.getAttribute("aria-expanded") === "true";
     const source = event.target as HTMLElement;
-    const input = event.target as HTMLInputElement;
-
-    const shouldMoveHorizontal = (direction: "left" | "right"): boolean => {
-      const start = input.selectionStart;
-      const end = input.selectionEnd;
-      if (start === null || end === null) return true;
-      if (start !== end) return false;
-      return direction === "left" ? start === 0 : end === input.value.length;
-    };
-
-    if (
-      event.key === "ArrowLeft" &&
-      !isPopupOpen &&
-      shouldMoveHorizontal("left")
-    ) {
-      event.preventDefault();
-      focusPreviousInput(source);
-      return;
-    }
-
-    if (
-      event.key === "ArrowRight" &&
-      !isPopupOpen &&
-      shouldMoveHorizontal("right")
-    ) {
-      event.preventDefault();
-      focusNextInput(source);
-      return;
-    }
 
     if (event.key !== "Enter") return;
 
