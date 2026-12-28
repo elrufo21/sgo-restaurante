@@ -238,11 +238,12 @@ const OrderNotesList = () => {
         cell: (info) => info.getValue(),
         meta: { tdClassName: "text-right" },
       }),
-      columnHelper.accessor("saldo", {
-        header: "Saldo",
-        cell: (info) => info.getValue(),
-        meta: { tdClassName: "text-right" },
-      }),
+      // Columna Saldo desactivada temporalmente.
+      // columnHelper.accessor("saldo", {
+      //   header: "Saldo",
+      //   cell: (info) => info.getValue(),
+      //   meta: { tdClassName: "text-right" },
+      // }),
       columnHelper.accessor("usuario", {
         header: "Usuario",
         cell: (info) => info.getValue(),

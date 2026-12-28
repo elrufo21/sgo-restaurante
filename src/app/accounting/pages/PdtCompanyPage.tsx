@@ -551,7 +551,9 @@ export default function PdtCompanyPage() {
         throw new Error("No se pudieron cargar las ventas.");
       const keys = ["fecha", "documento", "nroDoc", "cliente", "ruc", "dni", "subTotal", "igv", "icbper", "total", "usuario", "estado", "referencia", "codigo", "mensaje", "condicion", "formaPago", "entidad", "nroOperacion", "efectivo", "deposito"];
       const headers = Object.fromEntries(keys.map((key, index) => [key.toLowerCase(), index]));
-      return { rows: (response as { ventas: Record<string, unknown>[] }).ventas.map((row) => mapSalesRow(keys.map((key) => String(row[key] ?? "")), headers)) };
+      return { rows: (response as { ventas: Record<string, unknown>[] }).ventas
+        .map((row) => mapSalesRow(keys.map((key) => String(row[key] ?? "")), headers))
+        .filter((row) => !row.documento.trim().toUpperCase().includes("PROFORMA")) };
 
     },
     [],
@@ -865,7 +867,7 @@ export default function PdtCompanyPage() {
         worksheet.columns = [
           { header: "Emision", key: "fecha", width: 13 },
           { header: "Documento", key: "documento", width: 20 },
-          { header: "NroDoc", key: "nroDoc", width: 48 },
+          { header: "NroDoc", key: "nroDoc", width: 18 },
           { header: "RazonSocial", key: "cliente", width: 42 },
           { header: "RUC", key: "ruc", width: 14 },
           { header: "DNI", key: "dni", width: 14 },

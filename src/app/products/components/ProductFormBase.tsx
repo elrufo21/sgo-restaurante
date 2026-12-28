@@ -231,8 +231,9 @@ export default function ProductFormBase({
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+      ...(mode === "create" || !/^\d{4}-\d{2}-\d{2}$/.test(String(initialData?.fecha ?? ""))
+        ? { hour: "2-digit" as const, minute: "2-digit" as const }
+        : {}),
       hour12: false,
     }),
   ].filter(Boolean).join(" - ");
@@ -366,6 +367,7 @@ export default function ProductFormBase({
 
     const payload = {
       ...values,
+      usuario: fallbackUser,
       codigo: trimmedCode,
       aplicaINV: values.aplicaINV === "N" ? "N" as const : "S" as const,
       valorCritico: 0,

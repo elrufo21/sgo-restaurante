@@ -26,6 +26,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import SearchInput from "@/components/inputs/SearchInput";
+import { useShiftToSearch } from "@/shared/hooks/useShiftToSearch";
 import { useDialogStore } from "@/app/store/dialog.store";
 
 declare module "@tanstack/react-table" {
@@ -171,6 +172,7 @@ export default function DataTable<T extends RowData>({
     }
   });
   const searchRef = useRef<HTMLInputElement>(null);
+  const shiftToSearch = useShiftToSearch(searchRef, "tbody tr, article");
   const previousDataLength = useRef(data?.length ?? 0);
   const previousFilteredRowsRef = useRef<T[] | null>(null);
   const dialogOpen = useDialogStore((s) => s.open);
@@ -353,7 +355,7 @@ export default function DataTable<T extends RowData>({
   }, [pageSize, pageSizeStorageKey]);
 
   return (
-    <section className="w-full rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_-18px_rgba(15,23,42,0.45)]">
+    <section {...shiftToSearch} className="w-full rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_-18px_rgba(15,23,42,0.45)]">
       {(showSearch || toolbarLeading || toolbarAction || renderFilters) ? (
       <div className="border-b border-slate-200 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">

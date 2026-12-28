@@ -8,7 +8,6 @@ import {
   Armchair,
   ClipboardList,
   Wallet,
-  ReceiptText,
   BookOpen,
   Wrench,
   Settings,
@@ -485,11 +484,6 @@ export default function MainLayout() {
       label: "Contabilidad",
       to: "/accounting",
       icon: <BookOpen size={18} />,
-    },
-    {
-      label: "Resumen de boletas",
-      to: "/sales/boletas_summary",
-      icon: <ReceiptText size={18} />,
     },
     {
       label: "Mantenimiento",

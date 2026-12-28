@@ -5,6 +5,8 @@ import type { Product } from "@/app/products/types/product";
 import ProductFormBase from "@/app/products/components/ProductFormBase";
 import { toast } from "@/shared/ui/toast";
 import { useDialogStore } from "@/app/store/dialog.store";
+import { apiRequest } from "@/shared/helpers/apiRequest";
+import { buildApiUrl } from "@/shared/config/api";
 
 export default function ProductEdit() {
   const { id } = useParams<{ id: string }>();
@@ -14,6 +16,22 @@ export default function ProductEdit() {
     useProductsStore();
 
   const [form, setForm] = useState<Product | null>(null);
+  const [audit, setAudit] = useState<{ id: string; fecha: string | null; usuario: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setAudit(null);
+    void apiRequest<{ productoFecha?: string | null; productoUsuario?: string | null } | null>({
+      url: buildApiUrl(`/Productos/${encodeURIComponent(id)}`),
+      fallback: null,
+    }).then((detail) => {
+      if (active) setAudit({ id, fecha: detail?.productoFecha ?? null, usuario: detail?.productoUsuario ?? null });
+    }).catch(() => {
+      if (active) setAudit({ id, fecha: null, usuario: null });
+    });
+    return () => { active = false; };
+  }, [id]);
 
   useEffect(() => {
     if (products.length === 0) fetchProducts();
@@ -22,9 +40,10 @@ export default function ProductEdit() {
   useEffect(() => {
     const prod = products.find((p) => p.id === Number(id));
     if (prod) {
-      setForm({ ...prod, images: prod.images || [] });
+      if (!audit || audit.id !== id) return;
+      setForm({ ...prod, fecha: audit.fecha ?? prod.fecha, usuario: audit.usuario ?? prod.usuario, images: prod.images || [] });
     }
-  }, [products, id]);
+  }, [products, id, audit]);
 
   if (!form) return <div>Cargando producto...</div>;
 

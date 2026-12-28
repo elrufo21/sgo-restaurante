@@ -1,4 +1,5 @@
 import { useCompanyIgv } from "@/app/pos/hooks/useCompanyIgv";
+import { useShiftToSearch } from "@/shared/hooks/useShiftToSearch";
 import {
   useCallback,
   useEffect,
@@ -896,6 +897,7 @@ const POSPage = () => {
   const [showCatalog, setShowCatalog] = useState(!isReadOnly);
   const [productSearch, setProductSearch] = useState("");
   const productSearchRef = useRef<HTMLInputElement>(null);
+  const productShiftToSearch = useShiftToSearch(productSearchRef, '[data-nav-group="pos-catalog-quantity"], [data-nav-group="pos-cart-quantity"]');
   const productsPanelRef = useRef<HTMLDivElement>(null);
   const paymentPanelRef = useRef<HTMLElement>(null);
   const [catalogProducts, setCatalogProducts] = useState<PosCatalogProduct[]>(
@@ -1083,6 +1085,13 @@ const POSPage = () => {
   const savedTotals = isReadOnly && viewReceipt
     ? getSavedSaleTotals(viewReceipt, isProforma)
     : null;
+  const summaryIgvRate = isReadOnly
+    ? savedTotals?.subtotal != null && savedTotals.subtotal > 0 &&
+      savedTotals.igv != null && tasaIgv != null &&
+      Math.abs(roundCurrency(savedTotals.subtotal * tasaIgv / 100) - savedTotals.igv) <= 0.01
+      ? tasaIgv
+      : null
+    : tasaIgv;
   const displaySummaryAmount = (value: number | null | undefined) =>
     value == null ? "—" : `S/ ${formatMoney(value)}`;
 
@@ -2599,6 +2608,7 @@ const POSPage = () => {
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
               <div
                 ref={productsPanelRef}
+                {...productShiftToSearch}
                 onKeyDown={handleProductsKeyDown}
                 className={`min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3 ${isReadOnly ? "order-2 lg:order-1" : ""}`}
               >
@@ -3062,12 +3072,12 @@ const POSPage = () => {
                           </div>
                           {!isProforma && (
                             <div className="flex justify-between gap-3">
-                              <span>{isReadOnly ? "IGV" : `IGV (${tasaIgv ?? "—"} %)`}</span>
+                              <span>{summaryIgvRate != null ? `IGV (${summaryIgvRate} %)` : "IGV"}</span>
                               <span>{displaySummaryAmount(isReadOnly ? savedTotals?.igv : paymentTotals.igv)}</span>
                             </div>
                           )}
                           <div className="flex justify-between gap-3">
-                            <span>{isReadOnly ? "Movilidad" : "Movilidad incluida"}</span>
+                            <span>Movilidad incluida</span>
                             <span>{displaySummaryAmount(isReadOnly ? savedTotals?.mobility : mobility)}</span>
                           </div>
                           {(paymentMethod === "TARJETA" || (isReadOnly && (savedTotals?.additional ?? 0) > 0)) && (
