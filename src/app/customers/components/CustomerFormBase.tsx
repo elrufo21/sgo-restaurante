@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
+import TextField from "@mui/material/TextField";
 
 import { HookForm } from "@/components/forms/HookForm";
 import { HookFormInput } from "@/components/forms/HookFormInput";
@@ -112,6 +113,9 @@ export default function CustomerFormBase({
   } = formMethods;
 
   const selectedTipoDocumento = watch("tipoDocumento");
+  const responsibleLabel = [watch("registradoPor"), mode === "edit" ? watch("fechaVisual") : ""]
+    .filter(Boolean)
+    .join(" - ");
   const documentMaxLength = selectedTipoDocumento === "dni" ? 8 : 11;
   const rootClassName = isModal
     ? "h-auto px-0 py-2 sm:px-2"
@@ -525,22 +529,14 @@ export default function CustomerFormBase({
                     />
                   </div>
 
-                  {mode === "edit" && (
-                    <div className="md:col-span-2">
-                      <HookFormInput<CustomerFormValues>
-                        name="fechaVisual"
-                        label="Fecha de registro"
-                        placeholder="Fecha y hora de registro"
-                        disabled
-                      />
-                    </div>
-                  )}
-
-                  <HookFormInput<CustomerFormValues>
-                    name="registradoPor"
-                    label="Registrado por"
-                    placeholder="Nombre del usuario"
-                    disabled
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Usuario responsable, fecha y hora"
+                    value={responsibleLabel}
+                    InputProps={{ readOnly: true }}
+                    inputProps={{ title: responsibleLabel }}
+                    sx={{ "& .MuiOutlinedInput-input": { fontSize: "0.75rem" } }}
                   />
 
                   <HookFormSelect<CustomerFormValues>

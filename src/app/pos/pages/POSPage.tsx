@@ -2272,10 +2272,6 @@ const POSPage = () => {
       hideCancelButton: true,
       content: (
         <CustomerDialogContent
-          onSelectClient={(client) => {
-            if (!isReadOnly) selectClient(client);
-            closeDialog();
-          }}
           onCreateClient={async (data) => {
             const result = await addClient(data);
             if (!result.ok || !result.client) {

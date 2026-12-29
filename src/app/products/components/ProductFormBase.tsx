@@ -232,7 +232,7 @@ export default function ProductFormBase({
       month: "2-digit",
       year: "numeric",
       ...(mode === "create" || !/^\d{4}-\d{2}-\d{2}$/.test(String(initialData?.fecha ?? ""))
-        ? { hour: "2-digit" as const, minute: "2-digit" as const }
+        ? { hour: "2-digit" as const, minute: "2-digit" as const, second: "2-digit" as const }
         : {}),
       hour12: false,
     }),

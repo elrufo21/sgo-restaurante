@@ -30,7 +30,6 @@ const CUSTOMER_DIALOG_FORM_ID = "customer-dialog-form";
 type CustomerDialogContentProps = {
   initialData?: Partial<Client>;
   initialQuery?: string;
-  onSelectClient: (client: Client) => void;
   onCreateClient: (client: Omit<Client, "id">) => Promise<boolean> | boolean;
   onUpdateClient?: (
     client: Client,
@@ -44,7 +43,6 @@ type CustomerDialogContentProps = {
 export default function CustomerDialogContent({
   initialData,
   initialQuery = "",
-  onSelectClient,
   onCreateClient,
   onUpdateClient,
   onDeleteClient,
@@ -269,12 +267,9 @@ export default function CustomerDialogContent({
                       <tr
                         key={client.id}
                         className="hover:bg-slate-50"
-                        onDoubleClick={() => onSelectClient(client)}
                       >
                         <td className="px-3 py-2 font-medium">
-                          <button type="button" onClick={() => onSelectClient(client)} className="text-left hover:underline" aria-label={`Seleccionar ${client.nombreRazon}`}>
-                            {client.nombreRazon}
-                          </button>
+                          {client.nombreRazon}
                         </td>
                         <td className="px-3 py-2">{client.dni}</td>
                         <td className="px-3 py-2">{client.ruc}</td>
