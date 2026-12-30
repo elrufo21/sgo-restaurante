@@ -425,6 +425,13 @@ export default function BoletasSummaryPage() {
       const registroBdMensaje =
         safeTrim(response.registro_bd?.mensaje) ||
         safeTrim(response.registro_bd?.resultado);
+      if (response.registro_bd && !response.registro_bd.ok) {
+        toast.error(
+          `SUNAT devolvió el ticket ${ticket || "(sin identificar)"}, pero no se guardó el resumen. No lo vuelvas a enviar; conserva el ticket y consulta el estado.`,
+        );
+        if (registroBdMensaje) toast.warning(registroBdMensaje);
+        return;
+      }
       const monthStart = `${todayIso.slice(0, 8)}01`;
       const sentRangeFrom = referenceDateIso < monthStart ? referenceDateIso : monthStart;
       const sentRangeTo = todayIso;
@@ -443,12 +450,6 @@ export default function BoletasSummaryPage() {
         );
       }
 
-      if (response.registro_bd && !response.registro_bd.ok) {
-        toast.warning(
-          registroBdMensaje ||
-              "SUNAT devolvió un ticket, pero no se confirmó el registro. Consulta el estado antes de reenviar.",
-        );
-      }
       if (response.archivos && !response.archivos.ok) toast.warning(response.archivos.mensaje || "No se pudo completar el archivo del resumen.");
 
       setSentDateFrom(sentRangeFrom);

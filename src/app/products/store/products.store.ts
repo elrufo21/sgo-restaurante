@@ -360,7 +360,7 @@ const mapProductToApi = (
   productoObs: "",
   productoEstado: product.estado ?? "BUENO",
   productoUsuario: product.usuario ?? "",
-  productoFecha: product.fecha ?? new Date().toISOString(),
+  productoFecha: product.fecha ?? null,
   productoImagen: product.images?.[0] ?? "",
   productoTipoCambio: 0,
   productoCostoDolar: 0,
@@ -417,6 +417,7 @@ const buildProductDataString = (
     imageFromPayload,
     formatDecimal(payload.valorCritico, 2),
     resolveAplicaINV(payload.aplicaINV),
+    ...(payload.productoFecha ? [normalizeSegment(payload.productoFecha)] : []),
   ].join("|");
 
   const fromArray = Array.isArray(product.unidadesAlternas)

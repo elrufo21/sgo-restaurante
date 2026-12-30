@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Wallet,
   BookOpen,
+  BarChart3,
   Wrench,
   Settings,
 } from "lucide-react";
@@ -479,6 +480,21 @@ export default function MainLayout() {
       label: "Control de Caja",
       to: "/cash_flow_control",
       icon: <Wallet size={18} />,
+    },
+    {
+      label: "Caja Chica",
+      to: "/petty-cash-movements",
+      icon: <Wallet size={18} />,
+    },
+    {
+      label: "Reporte de ventas",
+      to: "/reports/sales",
+      icon: <BarChart3 size={18} />,
+    },
+    {
+      label: "Resumen de ventas por producto",
+      to: "/reports/sales-products",
+      icon: <ClipboardList size={18} />,
     },
     {
       label: "Contabilidad",

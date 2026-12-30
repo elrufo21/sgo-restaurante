@@ -40,6 +40,15 @@ interface ProductFormBaseProps {
   onDelete?: () => void;
 }
 
+const getPeruDateTime = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`;
+};
+
 const normalizeUnitLabel = (value: unknown) => String(value ?? "").trim();
 
 type ProductFormValues = Omit<Product, "id"> & {
@@ -223,7 +232,7 @@ export default function ProductFormBase({
   const selectedSubLineaId = watch("idSubLinea");
   const responsibleUser = watch("usuario");
   const responsibleDate = mode === "create"
-    ? new Date()
+    ? parseDateLikeToLocalDate(getPeruDateTime())
     : parseDateLikeToLocalDate(initialData?.fecha);
   const responsibleLabel = [
     responsibleUser?.trim(),
@@ -368,6 +377,7 @@ export default function ProductFormBase({
     const payload = {
       ...values,
       usuario: fallbackUser,
+      fecha: getPeruDateTime(),
       codigo: trimmedCode,
       aplicaINV: values.aplicaINV === "N" ? "N" as const : "S" as const,
       valorCritico: 0,

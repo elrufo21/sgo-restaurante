@@ -1,7 +1,12 @@
 import { printWithAgent } from "@/shared/helpers/printWithAgent";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormProvider, useForm } from "react-hook-form";
+import { HookFormInput } from "@/components/forms/HookFormInput";
+import { HookFormSelect } from "@/components/forms/HookFormSelect";
+import { HookFormAutocomplete } from "@/components/forms/HookFormAutocomplete";
+import { TotalsSummary } from "@/components/common/TotalsSummary";
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Download, Lock, Mail, Plus, Printer, RefreshCw, Save, Trash2, Unlock } from "lucide-react";
+import { ArrowLeft, Lock, Mail, Plus, Printer, Save, Trash2, Unlock } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import DataTable from "@/components/DataTable";
 import { buildApiUrl } from "@/shared/config/api";
@@ -11,12 +16,7 @@ import { formatDateTime } from "@/shared/helpers/formatDate";
 import { toast } from "@/shared/ui/toast";
 import { useAuthStore } from "@/app/auth/store/auth.store";
 import { useDialogStore } from "@/app/store/dialog.store";
-import { focusNextInput, focusPreviousInput } from "@/shared/helpers/focusNextInput";
-import type { CashFlowReportPdfProps } from "@/app/cashFlow/components/CashFlowReportPdf";
-
-const CashFlowReportPreview = lazy(() => import("@/app/cashFlow/components/CashFlowReportPreview"));
-
-const denominations = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
+import type { CashDesktopReport } from "@/app/cashFlow/components/CashDesktopReportPdf";
 const money = (value: unknown) => Number(value || 0).toFixed(2);
 const dateTime = (value: string) => {
   if (!value) return "-";
@@ -26,7 +26,9 @@ const dateTime = (value: string) => {
 type Caja = { id: number; fechaApertura: string; fechaCierre: string; montoInicial: number; encargado: string; usuario: string; estado: string; usuarioId: number; ingresos: number; tarjeta: number; salidas: number; efectivoEsperado: number; observacion: string; monedasCsv: string; efectivoContado: number | ""; esperadoCierre: number | ""; diferencia: number | "" | null };
 type Movement = { id: number; fecha: string; notaId: number; movimiento: string; concepto: string; monto: number };
 type ProductSummary = { codigo: string; descripcion: string; unidad: string; cantidad: number; importe: number };
-type Detail = { caja: Caja; movimientos: Movement[]; productos: ProductSummary[]; usuarioActualId: number };
+type DesktopMovement = Movement & { moneda: string; efectivo: number; vuelto: number; entrega: string };
+type WaiterSummary = { mozo: string; descripcion: string; unidad: string; cantidad: number; importe: number };
+type Detail = { caja: Caja; movimientos: Movement[]; productos: ProductSummary[]; movimientosEscritorio: DesktopMovement[]; productosEscritorio: ProductSummary[]; mozos: WaiterSummary[]; movilidad: number; usuarioActualId: number };
 
 class CashRequestError extends Error {
   readonly status?: number;
@@ -65,279 +67,199 @@ function CashList() {
     { accessorKey:"montoInicial", header:"Monto inic.", cell:({row}) => money(row.original.montoInicial) },
     { accessorKey:"ingresos", header:"Ingresos", cell:({row}) => money(row.original.ingresos) },
     { accessorKey:"salidas", header:"Salidas", cell:({row}) => money(row.original.salidas) },
-    { accessorKey:"diferencia", header:"Diferencia", cell:({row}) => row.original.diferencia == null || row.original.diferencia === "" ? "-" : money(row.original.diferencia) },
     { accessorKey:"encargado", header:"Encargado" },
     { accessorKey:"estado", header:"Estado", cell:({row}) => <span className={`rounded border px-2 py-1 text-xs ${row.original.estado === "ACTIVO" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>{row.original.estado === "ACTIVO" ? "ABIERTA" : row.original.estado}</span> },
   ], [navigate]);
-  return <div className="p-2 sm:p-4">
+  return <div className="space-y-3 p-2 sm:p-4">
+    <div className="flex items-center justify-between gap-3 border-b border-slate-200"><div className="flex gap-1"><span className="border-b-2 border-[#B23636] px-4 py-2 text-sm font-semibold text-[#96312a]">Listado</span><button type="button" onClick={()=>navigate("/cash_flow_control/create")} className="border-b-2 border-transparent px-4 py-2 text-sm font-semibold text-slate-500 hover:text-slate-700">Nueva caja</button></div></div>
     <DataTable columns={columns} data={rows} isLoading={loading} emptyMessage={error || "No hay cajas registradas"} searchPlaceholder="Buscar caja, encargado o estado..." initialPageSize={50}
       renderFilters={<div className="flex flex-wrap items-end gap-2"><label className="text-xs text-slate-600">Fecha inicio<input type="date" value={inicio} onChange={e=>setInicio(e.target.value)} className="block h-10 rounded-md border border-slate-300 bg-white px-2" /></label><label className="text-xs text-slate-600">Fecha fin<input type="date" value={fin} onChange={e=>setFin(e.target.value)} className="block h-10 rounded-md border border-slate-300 bg-white px-2" /></label><button type="button" onClick={()=>void load()} className="h-10 rounded-md bg-slate-800 px-4 text-sm text-white">Buscar</button></div>}
       toolbarAction={<button type="button" onClick={()=>navigate("/cash_flow_control/create")} className="inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white"><Plus size={16}/> Aperturar caja</button>} />
   </div>;
 }
 
+type CashFields = { apertura: string; cierre: string; encargado: string; encargadoId: string; usuario: string; inicial: string; estado: "ACTIVO" | "CERRADA" };
+type Responsible = { id: number; alias: string; nombre: string };
+const initialFields: CashFields = { apertura: "", cierre: "", encargado: "", encargadoId: "", usuario: "", inicial: "", estado: "ACTIVO" };
+
 function CashForm() {
-  const { cajaId } = useParams(); const navigate=useNavigate();
-  const user=useAuthStore(s=>s.user); const openDialog=useDialogStore(s=>s.openDialog);
-  const isNew=!cajaId;
-  const [detail,setDetail]=useState<Detail | null>(null); const [loading,setLoading]=useState(false);
-  const [initial,setInitial]=useState(""); const [counts,setCounts]=useState<string[]>(denominations.map(()=>""));
-  const [observation,setObservation]=useState(""); const [tipo,setTipo]=useState<"INGRESO"|"SALIDA">("SALIDA");
-  const [concept,setConcept]=useState(""); const [amount,setAmount]=useState(""); const [tab,setTab]=useState<"INGRESO"|"SALIDA">("INGRESO");
-  const [failure,setFailure]=useState(""); const [uncertain,setUncertain]=useState(false);
-  const [formTab,setFormTab]=useState<"caja" | "productos" | "reporte">("caja");
-  const [isEditing,setIsEditing]=useState(isNew);
-  const [selectedState,setSelectedState]=useState("ACTIVO");
-  const [reportBusy,setReportBusy]=useState(false);
-  const [pendingEmail,setPendingEmail]=useState<number | null>(null);
-  const lastAutoEmail=useRef<number | null>(null);
-  const savingRef=useRef(false);
-  const observationRef=useRef<HTMLTextAreaElement>(null);
-  const load=useCallback(async(preserveDraft=false)=>{
-    if (!cajaId) return; setLoading(true); setFailure("");
-    try { const data=await request<Detail>(`/${encodeURIComponent(cajaId)}`); setDetail(data); if(!preserveDraft) { setInitial(String(data.caja.montoInicial ?? 0)); setSelectedState(data.caja.estado.toUpperCase().startsWith("CERR") ? "CERRADA" : "ACTIVO"); setObservation(data.caja.observacion || ""); const values=String(data.caja.monedasCsv || "").split("|"); setCounts(denominations.map((_,i)=>values[i] && values[i]!=="0" ? values[i] : "")); } }
-    catch(e) { setFailure(e instanceof Error ? e.message : "No se pudo cargar la caja."); }
-    finally { setLoading(false); }
-  },[cajaId]);
-  useEffect(()=>{ setIsEditing(isNew); setFormTab("caja"); if(isNew) setInitial(""); void load(); },[isNew,load]);
-  const caja=detail?.caja;
-  const isClosed=Boolean(caja?.estado.toUpperCase().startsWith("CERR"));
-  const isOwner=Boolean(caja && Number(caja.usuarioId)===Number(detail?.usuarioActualId));
-  const editable=isNew || Boolean(caja && isOwner && isEditing);
-  const counted=counts.reduce((sum,value,i)=>sum+(Number(value)||0)*denominations[i],0);
-  const expected=Number(isEditing && caja ? (Number(initial)||0)+Number(caja.ingresos||0)-Number(caja.salidas||0) : caja?.estado === "ACTIVO" || caja?.esperadoCierre === "" ? caja?.efectivoEsperado : caja?.esperadoCierre ?? caja?.efectivoEsperado ?? 0);
-  const hasCount = caja?.estado === "ACTIVO" || Boolean(caja?.monedasCsv);
-  const cashDifference=counted-expected;
-  const open=async()=>{
-    const value=Number(initial); if (!initial.trim() || !Number.isFinite(value) || value<0) {toast.error("Ingresa un monto inicial válido.");return;}
-    if(counts.some(value=>value!=="" && (!/^\d+$/.test(value) || Number(value)>1000000))){toast.error("Revisa las cantidades del conteo.");return;}
-    setLoading(true); try { await request<{id:number}>("/abrir","POST",{montoInicial:value,observacion:observation,conteo:counts.map(value=>Number(value)||0)}); toast.success("Caja abierta correctamente."); navigate("/cash_flow_control"); }
-    catch(e){ setUncertain(!(e instanceof CashRequestError && e.status && e.status >= 400 && e.status < 500)); toast.error(e instanceof Error ? e.message : "No se pudo confirmar la apertura."); }
-    finally{setLoading(false);}
-  };
-  const close=async()=>{
-    if(!cajaId || !editable || loading || uncertain)return;
-    if(counts.some(value => value!=="" && (!/^\d+$/.test(value) || Number(value)>1000000))) {toast.error("Revisa las cantidades del conteo.");return;}
-    if(Math.round(cashDifference*100)!==0 && !observation.trim()) { observationRef.current?.focus(); toast.error("Ingresa una observación para justificar la diferencia."); return; }
-    setLoading(true); try {await request(`/${cajaId}/cerrar`,"POST",{conteo:counts.map(value=>Number(value)||0),observacion:observation,montoInicial:Number(initial)}); toast.success("Caja cerrada correctamente."); await load(); setIsEditing(false); setFormTab("reporte"); lastAutoEmail.current=null; setPendingEmail(Number(cajaId));}
-    catch(e){setUncertain(!(e instanceof CashRequestError && e.status && e.status >= 400 && e.status < 500));toast.error(e instanceof Error?e.message:"No se confirmó el cierre. Revisa el estado de caja.");} finally{setLoading(false);}
-  };
-  const beginEditing=async()=>{
-    if (!caja || !isOwner || loading || uncertain || isEditing) return;
-    if (isClosed) {
-      try { const result=await request<{existe:boolean}>("/activa/existe"); if(result.existe){toast.error("Hay una caja aperturada. Ciérrala antes de modificar una caja cerrada.");return;} }
-      catch(e){toast.error(e instanceof Error?e.message:"No se pudo verificar la caja activa.");return;}
-    }
-    setFormTab("caja"); setIsEditing(true);
-  };
-  const save=async()=>{
-    if(savingRef.current || loading || uncertain)return;
-    savingRef.current=true;
+  const { cajaId } = useParams();
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const openDialog = useDialogStore((state) => state.openDialog);
+  const isNew = !cajaId;
+  const form = useForm<CashFields>({ defaultValues: initialFields });
+  const { reset, setValue, getValues } = form;
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [responsibles, setResponsibles] = useState<Responsible[]>([]);
+  const [responsiblesError, setResponsiblesError] = useState("");
+  const [loadingResponsibles, setLoadingResponsibles] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const [isEditing, setIsEditing] = useState(isNew);
+  const [formTab, setFormTab] = useState<"productos" | "mozos" | "movimientos">("productos");
+  const [reportBusy, setReportBusy] = useState(false);
+  const savingRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (!cajaId) return null;
+    setLoading(true); setFailure("");
     try {
-      if(isNew) { await open(); return; }
-      if(!editable || !cajaId) return;
-      if(!initial.trim() || !Number.isFinite(Number(initial)) || Number(initial)<0){toast.error("Ingresa un monto inicial válido.");return;}
-      if(counts.some(value=>value!=="" && (!/^\d+$/.test(value) || Number(value)>1000000))){toast.error("Revisa las cantidades del conteo.");return;}
-      if(selectedState==="CERRADA" && !isClosed){await close();return;}
-      if(selectedState==="CERRADA" && Math.round(cashDifference*100)!==0 && !observation.trim()){observationRef.current?.focus();toast.error("Ingresa una observación para justificar la diferencia.");return;}
-      setLoading(true);
-      try {const changed=isClosed && (Number(initial)!==Number(caja?.montoInicial) || observation!==(caja?.observacion||"") || counts.map(value=>Number(value)||0).join("|")!==(caja?.monedasCsv||""));await request(`/${cajaId}`,"PUT",{montoInicial:Number(initial),conteo:counts.map(value=>Number(value)||0),observacion:observation,estado:selectedState});await load();setIsEditing(false);toast.success("Caja actualizada correctamente.");if(changed && selectedState==="CERRADA"){lastAutoEmail.current=null;setPendingEmail(Number(cajaId));}}
-      catch(e){setUncertain(!(e instanceof CashRequestError && e.status && e.status>=400 && e.status<500));toast.error(e instanceof Error?e.message:"No se pudo guardar la caja.");}
-      finally{setLoading(false);}
-    } finally {savingRef.current=false;}
+      const data = await request<Detail>(`/${encodeURIComponent(cajaId)}`);
+      setDetail(data);
+      reset({ apertura: dateTime(data.caja.fechaApertura), cierre: data.caja.fechaCierre ? dateTime(data.caja.fechaCierre) : "", encargado: data.caja.encargado, encargadoId: String(data.caja.usuarioId), usuario: data.caja.usuario, inicial: String(data.caja.montoInicial ?? 0), estado: data.caja.estado.toUpperCase().startsWith("CERR") ? "CERRADA" : "ACTIVO" });
+      return data;
+    } catch (error) { setFailure(error instanceof Error ? error.message : "No se pudo cargar la caja."); return null; }
+    finally { setLoading(false); }
+  }, [cajaId, reset]);
+  useEffect(() => {
+    setIsEditing(isNew); setFormTab("productos"); setDetail(null);
+    if (isNew) reset({ ...initialFields, encargado: user?.displayName || user?.username || "", usuario: user?.username || "" });
+    else void load();
+  }, [isNew, load, reset, user?.displayName, user?.username]);
+
+  useEffect(() => {
+    if (!isNew) return;
+    let active = true;
+    setLoadingResponsibles(true); setResponsiblesError("");
+    void request<Responsible[]>("/encargados").then((rows) => {
+      if (!active) return;
+      if (!Array.isArray(rows)) throw new Error("No se pudo cargar la lista de encargados.");
+      setResponsibles(rows);
+      const current = rows.find((row) => Number(row.id) === Number(user?.id));
+      if (current && !getValues("encargadoId")) {
+        setValue("encargadoId", String(current.id)); setValue("usuario", current.alias);
+      }
+    }).catch((error) => { if (active) setResponsiblesError(error instanceof Error ? error.message : "No se pudo cargar la lista de encargados."); })
+      .finally(() => { if (active) setLoadingResponsibles(false); });
+    return () => { active = false; };
+  }, [isNew, user?.id, getValues, setValue]);
+  const responsibleOptions = useMemo(() => responsibles.map((person) => ({ value: String(person.id), label: person.nombre, alias: person.alias })), [responsibles]);
+  const caja = detail?.caja;
+  const isClosed = Boolean(caja?.estado.toUpperCase().startsWith("CERR"));
+  const isOwner = Boolean(caja && Number(caja.usuarioId) === Number(detail?.usuarioActualId));
+  const editable = isNew || Boolean(caja && isEditing && (isOwner || !isClosed));
+  const productSubtotal = (detail?.productosEscritorio ?? []).reduce((sum, product) => sum + Number(product.importe || 0), 0);
+  const reportFromDetail = (data: Detail): CashDesktopReport | null => {
+    const current = data.caja;
+    if (!current.estado.toUpperCase().startsWith("CERR") || !Array.isArray(data.movimientosEscritorio)) return null;
+    const otherPayments = data.movimientosEscritorio.reduce((sum, movement) => {
+      const type = movement.movimiento.trim().toUpperCase();
+      return type !== "INGRESO" && type !== "SALIDA" ? sum + Number(movement.monto || 0) : sum;
+    }, 0);
+    return { id: Number(current.id), encargado: current.encargado, usuario: current.usuario, apertura: dateTime(current.fechaApertura), cierre: current.fechaCierre ? dateTime(current.fechaCierre) : "", empresa: user?.companyCommercialName || user?.companyName, direccion: user?.companySunatAddress, telefono: user?.companyPhone, inicial: Number(current.montoInicial || 0), ingresos: Number(current.ingresos || 0), tarjeta: otherPayments, salidas: Number(current.salidas || 0), movilidad: Number(data.movilidad || 0), movimientos: data.movimientosEscritorio, productos: data.productosEscritorio ?? [] };
   };
-  const deleteCash=()=>{
-    if(!cajaId || !editable || !isOwner || loading || uncertain)return;
-    openDialog({title:"Eliminar caja",content:<p>¿Deseas eliminar esta caja? Esta acción no se puede deshacer.</p>,confirmText:"Eliminar",cancelText:"Cancelar",onConfirm:async()=>{
-      try{await request(`/${cajaId}`,"DELETE");toast.success("Caja eliminada correctamente.");navigate("/cash_flow_control",{replace:true});return true;}
-      catch(e){toast.error(e instanceof Error?e.message:"No se pudo eliminar la caja.");return false;}
+  const report = !isEditing && detail ? reportFromDetail(detail) : null;
+
+  const beginEditing = async () => {
+    if (!caja || (!isOwner && isClosed) || loading || uncertain || isEditing) return;
+    if (isClosed) {
+      try { const active = await request<{ existe: boolean }>("/activa/existe"); if (active.existe) { toast.error("Hay una caja aperturada. Ciérrala antes de modificar una caja cerrada."); return; } }
+      catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo verificar la caja activa."); return; }
+    }
+    setIsEditing(true);
+  };
+  const save = async (values: CashFields) => {
+    if (savingRef.current || loading || uncertain || !editable) return;
+    if (!isNew && !isOwner && values.estado !== "CERRADA") { toast.error("Selecciona el estado CERRADA para cerrar la caja."); return; }
+    const amount = Number(values.inicial);
+    if (!values.inicial.trim() || !Number.isFinite(amount) || amount < 0) { toast.error("Ingresa un monto inicial válido."); return; }
+    savingRef.current = true; setLoading(true);
+    try {
+      if (isNew) {
+        const responsibleId = Number(values.encargadoId);
+        if (!responsibleId || !responsibles.some((person) => person.id === responsibleId)) { toast.error("Selecciona un encargado válido."); return; }
+        await request("/abrir-encargado", "POST", { montoInicial: amount, usuarioId: responsibleId });
+        toast.success(responsibleId === Number(user?.id) ? "Caja abierta correctamente." : "Caja abierta para el encargado seleccionado."); navigate("/cash_flow_control"); return;
+      }
+      await request(`/${encodeURIComponent(cajaId!)}/sin-arqueo`, "PUT", { montoInicial: amount, estado: values.estado });
+      const justClosed = values.estado === "CERRADA" && !isClosed;
+      toast.success(justClosed ? "Caja cerrada correctamente." : "Caja actualizada correctamente.");
+      const shouldSend = values.estado === "CERRADA" && (justClosed || amount !== Number(caja?.montoInicial || 0));
+      setIsEditing(false);
+      const refreshed = await load();
+      const updatedReport = refreshed ? reportFromDetail(refreshed) : null;
+      if (justClosed && updatedReport) await printReportFor(updatedReport, true);
+      else if (justClosed) toast.error("La caja quedó cerrada, pero no se pudo preparar el reporte. Actualiza la caja para imprimirlo.");
+      if (shouldSend && updatedReport) await sendReportFor(updatedReport);
+    } catch (error) {
+      setUncertain(!(error instanceof CashRequestError && error.status && error.status >= 400 && error.status < 500));
+      toast.error(error instanceof Error ? error.message : "No se pudo confirmar la operación. Revisa la caja antes de reintentar.");
+    } finally { setLoading(false); savingRef.current = false; }
+  };
+  const deleteCash = () => {
+    if (!cajaId || !editable || !isOwner || loading || uncertain) return;
+    openDialog({ title: "Eliminar caja", content: <p>¿Deseas eliminar esta caja? Esta acción no se puede deshacer.</p>, confirmText: "Eliminar", cancelText: "Cancelar", onConfirm: async () => {
+      try { await request(`/${cajaId}`, "DELETE"); toast.success("Caja eliminada correctamente."); navigate("/cash_flow_control", { replace: true }); return true; }
+      catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo eliminar la caja."); return false; }
     }});
   };
-  const addMovement=async()=>{
-    if(!cajaId || !editable || loading || uncertain)return; const value=Number(amount);
-    if(!concept.trim() || !Number.isFinite(value) || value<=0){toast.error("Ingresa un concepto y un monto mayor que cero.");return;}
-    setLoading(true); try{await request(`/${cajaId}/movimientos`,"POST",{tipo,concepto:concept.trim(),monto:value});setConcept("");setAmount("");await load(true);toast.success("Movimiento registrado.");}
-    catch(e){setUncertain(!(e instanceof CashRequestError && e.status && e.status >= 400 && e.status < 500));toast.error(e instanceof Error?e.message:"No se confirmó el movimiento.");}finally{setLoading(false);}
+  const createReport = async (current: CashDesktopReport) => {
+    const [{ pdf }, { CashDesktopReportPdf }] = await Promise.all([import("@react-pdf/renderer"), import("@/app/cashFlow/components/CashDesktopReportPdf")]);
+    return pdf(<CashDesktopReportPdf report={current} />).toBlob();
   };
-  const bills = counts.reduce((sum, value, i) => sum + (denominations[i] >= 10 ? (Number(value) || 0) * denominations[i] : 0), 0);
-  const coins = counts.reduce((sum, value, i) => sum + (denominations[i] <= 5 ? (Number(value) || 0) * denominations[i] : 0), 0);
-  const shownExpected = isNew ? Number(initial) || 0 : expected;
-  const shownDifference = counted - shownExpected;
-  const visibleMovements = detail?.movimientos.filter((movement) => movement.movimiento === tab) ?? [];
-  const report = useMemo<CashFlowReportPdfProps | null>(() => {
-    if(!caja || !detail || !isClosed || isEditing || !caja.monedasCsv) return null;
-    const income=detail.movimientos.filter(m=>m.movimiento==="INGRESO" && m.concepto.toUpperCase()!=="SENCILLO");
-    const expenses=detail.movimientos.filter(m=>m.movimiento==="SALIDA");
-    const sales=detail.movimientos.filter(m=>Number(m.notaId)>0 && (m.movimiento==="INGRESO" || m.movimiento==="TARJETA")).reduce((sum,m)=>sum+Number(m.monto||0),0);
-    return {
-      cajaId:Number(caja.id),encargado:caja.encargado,usuario:caja.usuario,fechaApertura:caja.fechaApertura,fechaCierre:caja.fechaCierre,
-      systemLabel:"VENTAS REGISTRADAS",sistemaObs:sales,
-      gastos:expenses.map(m=>({descripcion:m.concepto,importe:Number(m.monto)})),
-      ingresos:[{descripcion:"SENCILLO",importe:Number(caja.montoInicial||0)},...income.map(m=>({descripcion:m.concepto,importe:Number(m.monto)}))],
-      conteoMonedas:denominations.map((denominacion,i)=>({denominacion,cantidad:Number(counts[i])||0})),
-      totalEfectivo:counted,totalBilletes:bills,totalSencillo:coins,totalIngresos:Number(caja.montoInicial||0)+Number(caja.ingresos||0),
-      diferencial:cashDifference,observaciones:observation,
-      products:detail.productos.map(p=>({codigo:p.codigo,descripcion:p.descripcion,cantidad:Number(p.cantidad),importe:Number(p.importe)})),
-      documentTitle:`Cierre de caja ${caja.id}`,
-    };
-  },[bills,caja,cashDifference,coins,counted,counts,detail,isClosed,isEditing,observation]);
-  const createReport=async()=>{
-    if(!report) throw new Error("El reporte está disponible al cerrar la caja.");
-    const [{pdf},{CashFlowReportPdf}]=await Promise.all([import("@react-pdf/renderer"),import("@/app/cashFlow/components/CashFlowReportPdf")]);
-    return pdf(<CashFlowReportPdf {...report} />).toBlob();
-  };
-  const exportReport=async(print=false)=>{
-    if(!report || reportBusy)return;
+  const printReportFor = async (current: CashDesktopReport, afterClose = false) => {
     setReportBusy(true);
-    try{
-      const blob=await createReport();
-      if(print){
-        await printWithAgent(blob,"reporte");
-        toast.success("Reporte enviado a la impresora por el agente.");
-      }else{
-        const url=URL.createObjectURL(blob);
-        const link=document.createElement("a");link.href=url;link.download=`cierre-caja-${caja?.id}.pdf`;document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
-      }
-    }catch(error){toast.error(error instanceof Error ? error.message : "No se pudo procesar el informe de caja.");}finally{setReportBusy(false);}
+    try {
+      await printWithAgent(await createReport(current), "reporte");
+      toast.success("Reporte enviado a la impresora.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo enviar el reporte a la impresora.";
+      toast.error(afterClose ? `La caja quedó cerrada. ${message} Revisa la impresora antes de reimprimir.` : message);
+    } finally { setReportBusy(false); }
   };
-  const sendReport=async()=>{
-    if(!report || reportBusy)return;
+  const sendReportFor = async (current: CashDesktopReport) => {
     setReportBusy(true);
-    try{
-      const blob=await createReport();const data=new FormData();data.append("pdf",blob,`cierre-caja-${report.cajaId}.pdf`);
-      const response=await apiRequest<unknown>({url:buildApiUrl(`/caja-web/${report.cajaId}/enviar-reporte`),method:"POST",data});
-      if(!response || typeof response!=="object" || !("ok" in response) || response.ok!==true){
-        const error=response as {response?:{data?:{mensaje?:string}}};throw new Error(error?.response?.data?.mensaje || "No se pudo confirmar el envío del reporte.");
-      }
-      toast.success("Correo enviado correctamente.");
-    }catch(e){toast.error(e instanceof Error?e.message:"No se pudo enviar el reporte.");}finally{setReportBusy(false);}
-  };
-  useEffect(()=>{
-    if(pendingEmail===null || !report || report.cajaId!==pendingEmail || lastAutoEmail.current===pendingEmail)return;
-    lastAutoEmail.current=pendingEmail;setPendingEmail(null);void sendReport();
-  },[pendingEmail,report]);
-  const handleKeyboardNavigation=(event: KeyboardEvent<HTMLElement>)=>{
-    const target=event.target;
-    if(!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) || target.dataset.autoNext!=="true") return;
-    if(event.key==="Enter" || event.key==="ArrowDown"){event.preventDefault();focusNextInput(target);}
-    else if(event.key==="ArrowUp"){event.preventDefault();focusPreviousInput(target);}
+    try {
+      const blob = await createReport(current); const data = new FormData(); data.append("pdf", blob, `cierre-caja-${current.id}.pdf`);
+      const response = await apiRequest<unknown>({ url: buildApiUrl(`/caja-web/${current.id}/enviar-reporte`), method: "POST", data });
+      if (!response || typeof response !== "object" || !("ok" in response) || response.ok !== true) { const error = response as { response?: { data?: { mensaje?: string } } } | undefined; throw new Error(error?.response?.data?.mensaje || "No se pudo enviar el reporte."); }
+      toast.success("Reporte enviado por correo.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo enviar el reporte."); }
+    finally { setReportBusy(false); }
   };
 
-  return (
-    <div onKeyDown={handleKeyboardNavigation} className="bg-gray-50 flex flex-col overflow-visible">
-      <div className="sticky top-2 z-30 bg-[#B23636] text-white px-2 sm:px-4 py-2 flex flex-wrap gap-2 items-center justify-between flex-shrink-0 shadow-lg shadow-black/10">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => navigate("/cash_flow_control")} aria-label="Volver" title="Volver" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/30 bg-white/10 text-white hover:bg-white/20 transition-colors">
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <div role="tablist" aria-label="Secciones de caja" className="flex rounded bg-black/10 p-0.5 text-xs">
-            <button type="button" role="tab" aria-selected={formTab === "caja"} onClick={() => setFormTab("caja")} className={`rounded px-2 py-1 font-semibold ${formTab === "caja" ? "bg-white text-[#B23636]" : "text-white"}`}>Caja</button>
-            <button type="button" role="tab" aria-selected={formTab === "productos"} onClick={() => setFormTab("productos")} className={`rounded px-2 py-1 font-semibold ${formTab === "productos" ? "bg-white text-[#B23636]" : "text-white"}`}>Productos</button>
-            {report && <button type="button" role="tab" aria-selected={formTab === "reporte"} onClick={() => setFormTab("reporte")} className={`rounded px-2 py-1 font-semibold ${formTab === "reporte" ? "bg-white text-[#B23636]" : "text-white"}`}>Reporte</button>}
+  return <FormProvider {...form}>
+    <form onSubmit={form.handleSubmit(save)} className="flex flex-col bg-gray-50 lg:h-[calc(100dvh-var(--app-shell-header-h)-var(--app-shell-main-py)-var(--app-shell-main-py))] lg:min-h-0 lg:overflow-hidden">
+      <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2 bg-[#B23636] px-2 py-2 text-white shadow-lg sm:px-4">
+        <div className="flex items-center gap-2"><button type="button" onClick={() => navigate("/cash_flow_control")} aria-label="Volver" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/30 bg-white/10 hover:bg-white/20"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-sm font-semibold">Control de flujo de caja</p><p className="text-xs text-red-100">{isNew ? "Nueva caja" : `Caja ${cajaId}`}</p></div></div>
+        <div className="flex gap-1 sm:gap-2"><button type="submit" disabled={!editable || loading || uncertain} className="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-xs font-semibold hover:bg-red-700 disabled:opacity-50"><Save className="h-4 w-4" /> {loading ? "Guardando..." : "Guardar"}</button>
+          {!isNew && <button type="button" onClick={() => void beginEditing()} disabled={loading || (!isOwner && isClosed) || !caja || isEditing || uncertain} title="Activar edición" aria-label="Activar edición" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50">{isEditing ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</button>}
+          <button type="button" onClick={() => { if (isNew) { const current = responsibles.find((person) => Number(person.id) === Number(user?.id)); reset({ ...initialFields, encargado: user?.displayName || user?.username || "", encargadoId: current ? String(current.id) : "", usuario: current?.alias || user?.username || "" }); } else navigate("/cash_flow_control/create"); }} title="Nueva caja" aria-label="Nueva caja" className="rounded p-1 text-red-100 hover:bg-red-700"><Plus className="h-4 w-4" /></button>
+          {!isNew && <button type="button" onClick={deleteCash} disabled={!editable || !isOwner || loading || uncertain} title="Eliminar caja" aria-label="Eliminar caja" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
+          <button type="button" onClick={() => { if (report && !reportBusy) void printReportFor(report); }} disabled={!report || reportBusy} title="Imprimir reporte" aria-label="Imprimir reporte" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Printer className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { if (report && !reportBusy) void sendReportFor(report); }} disabled={!report || reportBusy} title="Enviar reporte" aria-label="Enviar reporte" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Mail className="h-4 w-4" /></button>
+        </div>
+      </div>
+      <div className="p-2 sm:p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+        {failure && <p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{failure}</p>}
+        {uncertain && <div role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">Revisa el estado de la caja antes de volver a intentar. <button type="button" className="underline" onClick={() => navigate("/cash_flow_control")}>Ir al listado</button></div>}
+        {!isNew && !caja && loading && <p role="status" className="p-3 text-sm text-slate-600">Cargando caja...</p>}
+        {detail && !Array.isArray(detail.productosEscritorio) && <p role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">No se pudieron cargar los datos de las pestañas. Actualiza el servicio de caja.</p>}
+        {(isNew || caja) && <div className="grid grid-cols-1 items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] lg:items-stretch">
+          <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:h-full lg:overflow-y-auto">
+            <h2 className="mb-3 text-base font-bold text-slate-800">Caja {caja?.id ?? "nueva"}</h2>
+            <div className="space-y-4"><HookFormInput<CashFields> name="apertura" label="Fecha inicio" readOnly />{isClosed && caja?.fechaCierre && <HookFormInput<CashFields> name="cierre" label="Fecha cierre" readOnly />}
+              {isNew ? <HookFormAutocomplete<CashFields> name="encargadoId" label="Encargado" options={responsibleOptions} disabled={loading || loadingResponsibles} onOptionSelected={(option)=>setValue("usuario", option ? String(option.alias ?? "") : "")} /> : <HookFormInput<CashFields> name="encargado" label="Encargado" readOnly />}
+              {responsiblesError && isNew && <p role="alert" className="text-xs text-red-700">{responsiblesError}</p>}
+              <HookFormInput<CashFields> name="inicial" label="Monto inicial S/" type="number" min="0" step="0.01" readOnly={!editable || loading || (!isNew && !isOwner)} /><HookFormSelect<CashFields> name="estado" label="Estado" options={[{value:"ACTIVO",label:"ACTIVO"},{value:"CERRADA",label:"CERRADA"}]} disabled={isNew || !editable || loading} /><HookFormInput<CashFields> name="usuario" label="Usuario" readOnly /></div>
+
+          </aside>
+          <div className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-col"><div role="tablist" aria-label="Secciones de caja" className="flex gap-1 overflow-x-auto border-b border-slate-200">{([ ["productos","Producto"], ["mozos","Reporte Mozos"], ["movimientos","Movimiento"] ] as const).map(([key,label]) => <button key={key} type="button" role="tab" aria-selected={formTab===key} onClick={()=>setFormTab(key)} className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-semibold ${formTab===key ? "border-[#B23636] text-[#96312a]" : "border-transparent text-slate-500 hover:text-slate-700"}`}>{label}</button>)}</div>
+            {formTab === "productos" ? <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"><div className="overflow-auto lg:min-h-0 lg:flex-1"><table className="w-full min-w-[32rem] text-sm"><thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600"><tr>{["Código","Descripción","Unidad","Cantidad","Importe"].map(h=><th key={h} className={`p-3 ${["Cantidad","Importe"].includes(h)?"text-right":"text-left"}`}>{h}</th>)}</tr></thead><tbody>{detail?.productosEscritorio?.length ? detail.productosEscritorio.map((product,i)=><tr key={`${product.codigo}-${product.unidad}-${i}`} className="border-t border-slate-100"><td className="p-3">{product.codigo}</td><td className="p-3">{product.descripcion}</td><td className="p-3">{product.unidad}</td><td className="p-3 text-right">{money(product.cantidad)}</td><td className="p-3 text-right">{money(product.importe)}</td></tr>) : <tr><td colSpan={5} className="p-8 text-center text-slate-500">{isNew ? "Los productos aparecerán después de abrir la caja." : "Sin productos registrados."}</td></tr>}</tbody></table></div><div className="mt-3 shrink-0 border-t border-slate-200 pt-3"><TotalsSummary items={[
+              { label: "Ítems", value: detail?.productosEscritorio?.length ?? 0 },
+              { label: "Subtotal", value: `S/ ${money(productSubtotal)}` },
+              { label: "Movilidad", value: `S/ ${money(detail?.movilidad)}` },
+              { label: "Total", value: `S/ ${money(productSubtotal + Number(detail?.movilidad || 0))}`, valueClassName: "text-[#B23636]" },
+            ]} /></div></div>
+            : formTab === "mozos" ? <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:min-h-0 lg:flex-1 lg:overflow-auto">{(detail?.mozos?.length ?? 0) > 0 ? Array.from(new Set((detail?.mozos ?? []).map(row=>row.mozo))).map(mozo=><details key={mozo} open className="mb-2 rounded-lg border border-slate-200"><summary className="cursor-pointer bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">{mozo || "Sin mozo"}</summary><div className="overflow-x-auto"><table className="w-full min-w-[26rem] text-sm"><thead className="text-xs text-slate-500"><tr><th className="p-3 text-left">Descripción</th><th className="p-3 text-left">Unidad</th><th className="p-3 text-right">Cantidad</th><th className="p-3 text-right">Importe</th></tr></thead><tbody>{(detail?.mozos ?? []).filter(row=>row.mozo===mozo).map((row,i)=><tr key={`${row.descripcion}-${row.unidad}-${i}`} className="border-t border-slate-100"><td className="p-3">{row.descripcion}</td><td className="p-3">{row.unidad}</td><td className="p-3 text-right">{money(row.cantidad)}</td><td className="p-3 text-right">{money(row.importe)}</td></tr>)}</tbody></table></div></details>) : <p className="p-8 text-center text-sm text-slate-500">No hay ventas por mozo para esta caja.</p>}</div>
+            : <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"><div className="overflow-auto lg:min-h-0 lg:flex-1"><table className="w-full min-w-[48rem] text-sm"><thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600"><tr>{["Fecha","N° nota","Movimiento","Concepto","Moneda","Efectivo","Monto","Vuelto","Entrega"].map(h=><th key={h} className={`p-3 ${["Efectivo","Monto","Vuelto"].includes(h)?"text-right":"text-left"}`}>{h}</th>)}</tr></thead><tbody>{detail?.movimientosEscritorio?.length ? detail.movimientosEscritorio.map(m=><tr key={m.id} className="border-t border-slate-100"><td className="whitespace-nowrap p-3">{dateTime(m.fecha)}</td><td className="p-3">{m.notaId}</td><td className="p-3">{m.movimiento}</td><td className="p-3">{m.concepto}</td><td className="p-3">{m.moneda}</td><td className="p-3 text-right">{money(m.efectivo)}</td><td className="p-3 text-right">{money(m.monto)}</td><td className="p-3 text-right">{money(m.vuelto)}</td><td className="p-3">{m.entrega}</td></tr>) : <tr><td colSpan={9} className="p-8 text-center text-slate-500">Sin movimientos registrados.</td></tr>}</tbody></table></div><p className="mt-3 shrink-0 text-xs text-slate-500">Ítems: {detail?.movimientosEscritorio?.length ?? 0}</p></div>}
           </div>
-        </div>
-        <div className="flex gap-1 sm:gap-2">
-          <button type="button" onClick={() => void save()} disabled={!editable || loading || uncertain} className="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-xs font-semibold hover:bg-red-700 disabled:opacity-50 transition-colors"><Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {loading ? "Guardando..." : "Guardar"}</button>
-          {!isNew && <button type="button" onClick={() => void beginEditing()} disabled={loading || !isOwner || isEditing || uncertain} title={isEditing ? "Guarda para finalizar la edición" : "Editar caja"} aria-label={isEditing ? "Edición activa" : "Editar caja"} className="inline-flex items-center rounded p-1 text-red-100 hover:bg-red-700 hover:text-white disabled:opacity-50">{isEditing ? <Unlock className="h-4 w-4"/> : <Lock className="h-4 w-4"/>}</button>}
-          {!isNew && <button type="button" onClick={deleteCash} disabled={!editable || loading || uncertain} title="Eliminar caja" aria-label="Eliminar caja" className="inline-flex items-center rounded p-1 text-red-100 hover:bg-red-700 hover:text-white disabled:opacity-50"><Trash2 className="h-4 w-4"/></button>}
-          <button type="button" onClick={() => void exportReport(true)} disabled={!report || reportBusy} title="Imprimir informe PDF" aria-label="Imprimir informe PDF" className="rounded p-1 text-red-100 hover:bg-red-700 hover:text-white disabled:opacity-50"><Printer className="h-4 w-4"/></button>
-          <button type="button" onClick={() => void exportReport()} disabled={!report || reportBusy} title="Descargar informe PDF" aria-label="Descargar informe PDF" className="rounded p-1 text-red-100 hover:bg-red-700 hover:text-white disabled:opacity-50"><Download className="h-4 w-4"/></button>
-          <button type="button" onClick={() => void sendReport()} disabled={!report || reportBusy} title="Enviar informe PDF por correo" aria-label="Enviar informe PDF por correo" className="rounded p-1 text-red-100 hover:bg-red-700 hover:text-white disabled:opacity-50"><Mail className="h-4 w-4"/></button>
-        </div>
+        </div>}
       </div>
-
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-2 sm:p-3">
-          {failure && <p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{failure}</p>}
-          {uncertain && <div role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">Revisa el estado de la caja antes de volver a intentar. <button type="button" className="underline" onClick={() => navigate("/cash_flow_control")}>Ir al listado</button></div>}
-          {caja && caja.estado !== "ACTIVO" && caja.esperadoCierre !== "" && Math.abs(Number(caja.esperadoCierre) - Number(caja.efectivoEsperado)) >= 0.01 && <p role="alert" className="mb-3 rounded bg-amber-50 p-3 text-sm text-amber-800">Los movimientos cambiaron después del cierre. Revisa la caja antes de usar sus totales.</p>}
-          {!isNew && !caja && loading && <p role="status" className="p-3 text-sm text-slate-600">Cargando caja...</p>}
-          {(isNew || caja) && (formTab === "reporte" && report ? (
-            <Suspense fallback={<p role="status" className="p-4 text-sm text-slate-600">Preparando reporte...</p>}><CashFlowReportPreview report={report} /></Suspense>
-          ) : formTab === "productos" ? (
-            <div className="bg-white rounded border border-gray-200 p-2">
-              {!isNew ? <div className="overflow-x-auto rounded border border-slate-200"><table className="w-full text-xs"><thead className="bg-slate-100"><tr><th className="p-2 text-left">Descripción</th><th className="p-2 text-left">Unidad</th><th className="p-2 text-right">Cantidad</th><th className="p-2 text-right">Importe registrado</th></tr></thead><tbody>{detail?.productos.length ? detail.productos.map((product, i) => <tr key={`${product.descripcion}-${product.unidad}-${i}`} className="border-t border-slate-100"><td className="p-2">{product.descripcion}</td><td className="p-2">{product.unidad}</td><td className="p-2 text-right">{money(product.cantidad)}</td><td className="p-2 text-right">{money(product.importe)}</td></tr>) : <tr><td colSpan={4} className="p-6 text-center text-slate-500">Sin productos registrados</td></tr>}</tbody></table></div> : <p className="p-6 text-center text-xs text-slate-500">Los productos aparecerán después de abrir la caja.</p>}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="bg-white rounded border border-gray-200 p-2 mb-1">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 mb-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-                    <label className="col-span-2 block text-xs font-semibold text-gray-700">Encargado
-                      <input readOnly value={isNew ? user?.displayName || user?.username || "" : caja?.encargado || ""} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md bg-slate-50" />
-                    </label>
-                    <label className="block text-xs font-semibold text-gray-700">Sencillo
-                      <input type="number" min="0" step="0.01" readOnly={!editable} data-auto-next={editable ? "true" : undefined} value={initial} onChange={(event) => setInitial(event.target.value)} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" />
-                    </label>
-                    <label className="block text-xs font-semibold text-gray-700">Estado
-                      <select disabled={isNew || !editable || loading} data-auto-next={!isNew && editable && !loading ? "true" : undefined} value={selectedState} onChange={(event) => {setSelectedState(event.target.value); if(event.target.value === "CERRADA") window.requestAnimationFrame(() => observationRef.current?.focus());}} className={`mt-1 w-full px-2 py-1.5 border rounded-md outline-none text-center font-medium text-xs ${selectedState === "ACTIVO" ? "bg-green-50 text-green-700 border-green-200" : "bg-red-50 text-red-700 border-red-200"}`}>
-                        <option value="ACTIVO">ACTIVO</option><option value="CERRADA">CERRADA</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3 mb-3">
-                    <label className="block text-xs font-semibold text-gray-700">Apertura<input readOnly value={caja ? dateTime(caja.fechaApertura) : "Pendiente"} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" /></label>
-                    <label className="block text-xs font-semibold text-gray-700">Cierre<input readOnly value={caja?.fechaCierre ? dateTime(caja.fechaCierre) : "Pendiente"} className="mt-1 text-xs py-1.5 px-2 w-full border border-gray-200 rounded-md" /></label>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="bg-white rounded border border-gray-200 p-2">
-                  <div className="border border-gray-200 rounded overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs table-fixed min-w-[280px]">
-                        <thead className="bg-slate-50 text-slate-700 border-b border-gray-200"><tr><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Efectivo</th><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Billete</th><th className="py-1 px-2 text-center font-semibold text-xs w-1/3">Monto</th></tr></thead>
-                        <tbody className="divide-y divide-gray-100">{denominations.map((denomination, i) => (
-                          <tr key={denomination} className="hover:bg-slate-50">
-                            <td className="py-0.5 px-2 w-1/3"><input type="number" min="0" step="1" aria-label={`Cantidad de S/ ${money(denomination)}`} disabled={!editable || loading} data-auto-next={editable && !loading ? "true" : undefined} value={counts[i]} onChange={(event) => setCounts((previous) => previous.map((value, index) => index === i ? event.target.value : value))} className="w-full min-w-0 px-1 py-0.5 border border-gray-200 rounded text-center focus:border-slate-500 focus:outline-none text-xs disabled:bg-slate-50" /></td>
-                            <td className="py-0.5 px-2 text-right text-gray-700 text-xs w-1/3">{money(denomination)}</td>
-                            <td className="py-0.5 px-2 text-right font-semibold text-slate-800 text-xs w-1/3">{money((Number(counts[i]) || 0) * denomination)}</td>
-                          </tr>
-                        ))}</tbody>
-                      </table>
-                    </div>
-                    <div className="bg-slate-800 text-white p-2 rounded"><div className="flex justify-between items-center gap-2"><span className="text-xs font-medium">Total</span><span className="text-base sm:text-lg font-bold whitespace-nowrap">{!isNew && !hasCount ? "Sin arqueo" : `S/ ${money(counted)}`}</span></div></div>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded border border-gray-200 p-2">
-                  <div className="flex gap-1 mb-2">{(["INGRESO", "SALIDA"] as const).map((kind) => <button type="button" key={kind} onClick={() => setTab(kind)} className={`flex-1 py-1 text-xs rounded font-medium ${tab === kind ? "bg-slate-800 text-white" : "bg-gray-100 text-gray-700"}`}>{kind === "INGRESO" ? "Ingresos" : "Gastos"}</button>)}</div>
-                  <div className="mb-2 h-[min(40vh,282px)] min-h-[180px] overflow-y-auto overflow-x-auto rounded border border-gray-200">
-                    <div className="flex h-full min-w-[280px] flex-col text-xs">
-                      <div className="grid grid-cols-[minmax(0,1fr)_7rem] bg-slate-800 text-white"><div className="px-2 py-1 text-left font-medium">Descripción</div><div className="border-l border-slate-500 px-2 py-1 text-right font-medium whitespace-nowrap">Importe</div></div>
-                      <div className="flex min-h-0 flex-1 flex-col">
-                        {tab === "INGRESO" && <div className="grid grid-cols-[minmax(0,1fr)_7rem] bg-white"><div className="break-words px-2 py-1">SENCILLO</div><div className="border-l border-slate-300 px-2 py-1 text-right font-medium whitespace-nowrap">{money(initial)}</div></div>}
-                        {visibleMovements.map((movement, index) => <div key={movement.id} className={`grid grid-cols-[minmax(0,1fr)_7rem] ${index % 2 === 0 ? "bg-white" : "bg-gray-50"}`}><div className="break-words px-2 py-1">{movement.concepto}</div><div className="border-l border-slate-300 px-2 py-1 text-right font-medium whitespace-nowrap">{money(movement.monto)}</div></div>)}
-                        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_7rem]"><div /><div className="border-l border-slate-300" /></div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="bg-slate-800 text-white p-2 rounded"><div className="flex justify-between items-center gap-2"><span className="text-xs font-medium">Efectivo en Caja</span><span className="text-base sm:text-lg font-bold whitespace-nowrap">S/ {money(shownExpected)}</span></div></div>
-                  {!isNew && editable && !isClosed && <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2 sm:grid-cols-2"><select value={tipo} onChange={(event) => setTipo(event.target.value as "INGRESO" | "SALIDA")} aria-label="Tipo de movimiento" className="h-9 rounded border border-slate-300 px-2 text-sm"><option value="INGRESO">Ingreso</option><option value="SALIDA">Gasto</option></select><input value={concept} onChange={(event) => setConcept(event.target.value)} maxLength={150} placeholder="Concepto" aria-label="Concepto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm" /><input type="number" min="0" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Monto" aria-label="Monto" className="h-9 min-w-0 rounded border border-slate-300 px-2 text-sm" /><button type="button" disabled={loading || uncertain} onClick={() => void addMovement()} className="h-9 rounded bg-slate-700 text-sm text-white disabled:opacity-50">Agregar movimiento</button></div>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="bg-white rounded border border-gray-200 p-2"><div className="space-y-1.5 text-xs">
-                  <div className="flex items-center gap-2"><span className="text-xs font-bold text-slate-800 w-24 sm:w-28 flex-shrink-0">Tot. Billetes:</span><input disabled value={`S/ ${money(bills)}`} className="flex-1 px-2 py-1 border rounded text-right font-semibold text-slate-800 bg-white text-xs" /></div>
-                  <div className="flex items-center gap-2"><span className="text-xs font-bold w-24 sm:w-28 flex-shrink-0">Tot. Sencillo:</span><input disabled value={`S/ ${money(coins)}`} className="flex-1 px-2 py-1 border rounded text-right font-semibold text-slate-800 bg-gray-50 text-xs" /></div>
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-2"><label htmlFor="cash-observations" className="text-xs font-bold text-slate-800 sm:w-28 flex-shrink-0">Observaciones:</label><textarea ref={observationRef} id="cash-observations" value={observation} onChange={(event) => setObservation(event.target.value)} readOnly={!editable} data-auto-next={editable ? "true" : undefined} maxLength={1000} rows={2} placeholder="Escriba sus observaciones..." className="flex-1 px-2 py-1 text-xs border border-gray-300 rounded focus:border-slate-500 focus:outline-none w-full" /></div>
-                </div></div>
-                <div className="bg-white rounded border border-gray-200 p-2"><div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between items-center gap-2"><button type="button" onClick={() => void load(true)} disabled={isNew || !editable || isClosed || loading} className="inline-flex items-center gap-1 font-semibold text-gray-700 hover:text-slate-950 hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60">Ventas del sistema: <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /></button><div className="w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white">S/ {money((detail?.movimientos ?? []).filter(m=>Number(m.notaId)>0 && (m.movimiento==="INGRESO" || m.movimiento==="TARJETA")).reduce((sum,m)=>sum+Number(m.monto||0),0))}</div></div>
-                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700">Ingresos:</span><div className="w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white">S/ {money(caja?.ingresos)}</div></div>
-                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700">Tarjeta / Yape:</span><div className="w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white">S/ {money(caja?.tarjeta)}</div></div>
-                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700 flex-shrink-0">Salidas:</span><div className="w-28 sm:w-32 px-2 py-1 bg-red-500 text-white rounded text-right font-bold">S/ {money(caja?.salidas)}</div></div>
-                  <div className="flex justify-between items-center gap-2"><span className="font-semibold text-gray-700 flex-shrink-0">Diferencial:</span><div className={`w-28 sm:w-32 px-2 py-1 border border-gray-300 rounded text-right font-semibold bg-white ${shownDifference < 0 ? "text-red-600" : shownDifference > 0 ? "text-blue-700" : "text-slate-800"}`}>{!isNew && !hasCount ? "Sin arqueo" : `S/ ${money(shownDifference)}`}</div></div>
-                </div></div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+    </form>
+  </FormProvider>;
 }
 export function CashFlowWebList() { return <CashList/>; }
 export function CashFlowWebForm() { return <CashForm/>; }

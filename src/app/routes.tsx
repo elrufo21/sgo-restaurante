@@ -45,6 +45,8 @@ const router = createBrowserRouter([
       ...productRoutes,
       ...customerRoutes,
       ...salesRoutes,
+      { path: "reports/sales", lazy: async () => ({ Component: (await import("@/app/reports/pages/SalesReportPage")).default }), handle: { breadcrumb: [{ label: "Reporte de ventas" }] } },
+      { path: "reports/sales-products", lazy: async () => ({ Component: (await import("@/app/reports/pages/ProductSalesReportPage")).default }), handle: { breadcrumb: [{ label: "Resumen de ventas por producto" }] } },
       ...posRoutes, // legacy direct routes (kept for compatibility if needed)
       ...purchansesRoutes, // legacy direct routes
       ...shoppingRoutes, // legacy direct routes

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
-import { Eye, Trash2, Plus } from "lucide-react";
+import { Trash2, Plus } from "lucide-react";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { toast } from "@/shared/ui/toast";
 import { useTablesStore } from "@/app/tables/store/tables.store";
@@ -23,8 +22,11 @@ export default function TablesMaintenancePage() {
   const tables = useTablesStore((state) => state.tables);
   const fetchTables = useTablesStore((state) => state.fetchTables);
   const savingRef = useRef(false);
+  const zoneRef = useRef<HTMLSelectElement>(null);
+  const startNumberRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
+  const [startNumberError, setStartNumberError] = useState(false);
   const [quantityError, setQuantityError] = useState(false);
 
   const [zone, setZone] = useState("");
@@ -32,8 +34,8 @@ export default function TablesMaintenancePage() {
   const [zonesLoading, setZonesLoading] = useState(true);
   const [zonesError, setZonesError] = useState(false);
   const openDialog = useDialogStore((state) => state.openDialog);
-  const [startNumber, setStartNumber] = useState("1");
-  const [quantity, setQuantity] = useState("5");
+  const [startNumber, setStartNumber] = useState("");
+  const [quantity, setQuantity] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
 
@@ -206,9 +208,13 @@ export default function TablesMaintenancePage() {
   };
 
   const creationPreview = useMemo(() => {
-    const start = Math.max(1, Number(startNumber) || 1);
+    const start = Number(startNumber);
     const count = Number(quantity);
     if (
+      !/^\d+$/.test(startNumber.trim()) ||
+      !Number.isInteger(start) ||
+      start < 1 ||
+      start > 2147483527 ||
       !/^\d+$/.test(quantity.trim()) ||
       !Number.isInteger(count) ||
       count < 1 ||
@@ -221,6 +227,24 @@ export default function TablesMaintenancePage() {
 
   const handleCreateBatch = async () => {
     if (savingRef.current) return;
+    if (!zones.some((item) => item.nombre === zone)) {
+      toast.error("Selecciona una zona válida.");
+      zoneRef.current?.focus();
+      return;
+    }
+    const parsedStart = Number(startNumber);
+    if (
+      !/^\d+$/.test(startNumber.trim()) ||
+      !Number.isInteger(parsedStart) ||
+      parsedStart < 1 ||
+      parsedStart > 2147483527
+    ) {
+      setStartNumberError(true);
+      toast.error("Ingresa un número inicial válido.");
+      startNumberRef.current?.focus();
+      return;
+    }
+    setStartNumberError(false);
     const parsedQuantity = Number(quantity);
     if (
       !/^\d+$/.test(quantity.trim()) ||
@@ -235,10 +259,6 @@ export default function TablesMaintenancePage() {
     }
     setQuantityError(false);
 
-    if (!zones.some((item) => item.nombre === zone)) {
-      toast.error("Selecciona una zona válida.");
-      return;
-    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -247,7 +267,7 @@ export default function TablesMaintenancePage() {
         method: "POST",
         data: {
           zona: zone.trim(),
-          numeroInicial: Math.max(1, Math.trunc(Number(startNumber) || 1)),
+          numeroInicial: parsedStart,
           cantidad: parsedQuantity,
         },
         fallback: null,
@@ -276,6 +296,13 @@ export default function TablesMaintenancePage() {
           "No se pudo confirmar el registro. Actualiza el listado antes de volver a intentarlo.",
         );
         return;
+      }
+      if (creadas > 0) {
+        setStartNumber("");
+        setQuantity("");
+        setStartNumberError(false);
+        setQuantityError(false);
+        startNumberRef.current?.focus();
       }
       const refreshed = await fetchTables({ page: 1, pageSize: 100 });
       if (!creadas) toast.error("Las mesas indicadas ya existen.");
@@ -309,9 +336,14 @@ export default function TablesMaintenancePage() {
             </label>
             <div className="flex gap-2">
               <select
+                ref={zoneRef}
                 id="zona-mesa"
                 value={zone}
-                onChange={(event) => setZone(event.target.value)}
+                onChange={(event) => {
+                  const nextZone = event.target.value;
+                  setZone(nextZone);
+                  if (nextZone) startNumberRef.current?.focus();
+                }}
                 disabled={zonesLoading || zonesError}
                 className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 disabled:opacity-50"
               >
@@ -341,12 +373,23 @@ export default function TablesMaintenancePage() {
               Número inicial
             </span>
             <input
+              ref={startNumberRef}
               type="number"
               min={1}
+              step={1}
+              aria-invalid={startNumberError}
               data-no-uppercase="true"
-              placeholder="Ej: 1"
               value={startNumber}
-              onChange={(event) => setStartNumber(event.target.value)}
+              onChange={(event) => {
+                setStartNumber(event.target.value);
+                setStartNumberError(false);
+              }}
+              onKeyDown={(event) => {
+                if ((event.key === "Enter" || event.key === "ArrowRight") && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  quantityRef.current?.focus();
+                }
+              }}
               className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none ring-[#96312a]/30 transition focus:border-[#96312a] focus:ring-2"
             />
           </label>
@@ -362,7 +405,6 @@ export default function TablesMaintenancePage() {
               step={1}
               aria-invalid={quantityError}
               data-no-uppercase="true"
-              placeholder="Ej: 10"
               value={quantity}
               onChange={(event) => {
                 setQuantity(event.target.value);
