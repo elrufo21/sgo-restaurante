@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/shared/config/api";
 import { apiRequest } from "@/shared/helpers/apiRequest";
+import { getPeruDateTime } from "@/shared/helpers/peruDateTime";
 import type { ApiClient, Client } from "@/app/customers/types/customer";
 import { create } from "zustand";
 
@@ -179,7 +180,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
   addClient: async (client) => {
     try {
       set({ loading: true });
-      const payload = mapClientToApi(client);
+      const payload = { ...mapClientToApi(client), clienteFecha: getPeruDateTime() };
       const created = await apiRequest<unknown>({
         url: `${API_BASE_URL}/Cliente/register`,
         method: "POST",
@@ -218,7 +219,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
   updateClient: async (id, data) => {
     try {
       set({ loading: true });
-      const payload = mapClientToApi({ ...data, id });
+      const payload = { ...mapClientToApi({ ...data, id }), clienteFecha: getPeruDateTime() };
       const updated = await apiRequest<unknown>({
         url: `${API_BASE_URL}/Cliente/register`,
         method: "POST",

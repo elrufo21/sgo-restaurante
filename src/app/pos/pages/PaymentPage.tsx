@@ -18,7 +18,7 @@ import { PDFViewer } from "@react-pdf/renderer";
 import { useForm, useWatch } from "react-hook-form";
 import { usePosStore, selectTotals } from "@/app/pos/store/pos.store";
 import { toast } from "@/shared/ui/toast";
-import { getLocalDateISO } from "@/shared/helpers/localDate";
+import { getPeruDateISO } from "@/shared/helpers/peruDateTime";
 import TicketDocument from "@/components/Ticket";
 import { generateSaleNotePdf } from "@/app/pos/pages/generateSaleNotePdf";
 import { apiRequest } from "@/shared/helpers/apiRequest";
@@ -2003,7 +2003,7 @@ const PaymentPage = () => {
 
   const notaPayload = useMemo(() => {
     const now = new Date();
-    const today = getLocalDateISO(now);
+    const today = getPeruDateISO(now);
     const safeItems = safeItemsForFiscal;
     const base = gravada;
     const clienteIdNumber = Number(clienteId ?? 1) || 1;

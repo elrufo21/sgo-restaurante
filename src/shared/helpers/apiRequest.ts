@@ -2,6 +2,7 @@ import { getConfigurationAccess } from "@/app/configuration/configurationAccess"
 import axios, { type AxiosRequestConfig, type Method } from "axios";
 import { API_BASE_URL } from "@/shared/config/api";
 import { mesasClientId } from "@/app/tables/realtime/mesasEvents";
+import { getPeruDateTime } from "@/shared/helpers/peruDateTime";
 
 interface ApiRequestParams<TBody = unknown, TFallback = unknown> {
   url: string;
@@ -40,7 +41,7 @@ const resolveOrigin = (url: string): string | null => {
   }
 };
 
-const shouldAttachAuth = (url: string): boolean => {
+export const shouldAttachAuth = (url: string): boolean => {
   if (typeof window === "undefined") return true;
 
   const requestOrigin = resolveOrigin(url);
@@ -89,7 +90,8 @@ export async function apiRequest<
   fallback,
 }: ApiRequestParams<TBody, TFallback>): Promise<TResponse | TFallback> {
   try {
-    const headers = withAuthHeader(config.headers, url);
+    const headers = { ...(withAuthHeader(config.headers, url) as Record<string, string | number | boolean> | undefined) };
+    if (shouldAttachAuth(url)) headers["X-SGO-Fecha-Peru"] = getPeruDateTime();
     const configurationToken = getConfigurationAccess();
     if (configurationToken && shouldAttachAuth(url)) {
       (headers as Record<string, string | number | boolean>)["X-Configuracion-Token"] = configurationToken;

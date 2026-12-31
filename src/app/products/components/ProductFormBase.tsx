@@ -22,6 +22,7 @@ import { HookFormSelect } from "@/components/forms/HookFormSelect";
 import { HookFormAutocomplete } from "../../../components/forms/HookFormAutocomplete";
 import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { parseDateLikeToLocalDate } from "@/shared/helpers/localDate";
+import { getPeruDateTime } from "@/shared/helpers/peruDateTime";
 import CategoriaForm from "../../maintenance/categories/components/CategoriaForm";
 import type { Category } from "@/app/maintenance/types/maintenance";
 
@@ -39,15 +40,6 @@ interface ProductFormBaseProps {
   onArchive?: () => void;
   onDelete?: () => void;
 }
-
-const getPeruDateTime = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-  }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`;
-};
 
 const normalizeUnitLabel = (value: unknown) => String(value ?? "").trim();
 

@@ -11,6 +11,7 @@ import { focusFirstInput } from "@/shared/helpers/focusFirstInput";
 import { consultarDocumentoCliente } from "@/shared/helpers/documentLookup";
 import { cleanCustomerName } from "@/shared/helpers/cleanCustomerName";
 import { formatDateTime } from "@/shared/helpers/formatDate";
+import { getPeruDateTime } from "@/shared/helpers/peruDateTime";
 import { toast } from "@/shared/ui/toast";
 import { useDialogStore } from "@/app/store/dialog.store";
 import { useAuthStore } from "@/app/auth/store/auth.store";
@@ -245,7 +246,7 @@ export default function CustomerFormBase({
       registradoPor:
         values.registradoPor || buildRegistradoPorDefault(registradoPorUser),
       estado: values.estado,
-      fecha: values.fecha ?? null,
+      fecha: getPeruDateTime(),
     };
     const saved = await onSave(payload);
     if (saved === false) return;

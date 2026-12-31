@@ -115,7 +115,7 @@ function CashForm() {
   }, [cajaId, reset]);
   useEffect(() => {
     setIsEditing(isNew); setFormTab("productos"); setDetail(null);
-    if (isNew) reset({ ...initialFields, encargado: user?.displayName || user?.username || "", usuario: user?.username || "" });
+    if (isNew) reset({ ...initialFields, encargado: user?.displayName || user?.username || "", usuario: "" });
     else void load();
   }, [isNew, load, reset, user?.displayName, user?.username]);
 
@@ -129,7 +129,7 @@ function CashForm() {
       setResponsibles(rows);
       const current = rows.find((row) => Number(row.id) === Number(user?.id));
       if (current && !getValues("encargadoId")) {
-        setValue("encargadoId", String(current.id)); setValue("usuario", current.alias);
+        setValue("encargadoId", String(current.id)); setValue("usuario", current.nombre);
       }
     }).catch((error) => { if (active) setResponsiblesError(error instanceof Error ? error.message : "No se pudo cargar la lista de encargados."); })
       .finally(() => { if (active) setLoadingResponsibles(false); });
@@ -226,7 +226,7 @@ function CashForm() {
         <div className="flex items-center gap-2"><button type="button" onClick={() => navigate("/cash_flow_control")} aria-label="Volver" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/30 bg-white/10 hover:bg-white/20"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-sm font-semibold">Control de flujo de caja</p><p className="text-xs text-red-100">{isNew ? "Nueva caja" : `Caja ${cajaId}`}</p></div></div>
         <div className="flex gap-1 sm:gap-2"><button type="submit" disabled={!editable || loading || uncertain} className="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-xs font-semibold hover:bg-red-700 disabled:opacity-50"><Save className="h-4 w-4" /> {loading ? "Guardando..." : "Guardar"}</button>
           {!isNew && <button type="button" onClick={() => void beginEditing()} disabled={loading || (!isOwner && isClosed) || !caja || isEditing || uncertain} title="Activar edición" aria-label="Activar edición" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50">{isEditing ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</button>}
-          <button type="button" onClick={() => { if (isNew) { const current = responsibles.find((person) => Number(person.id) === Number(user?.id)); reset({ ...initialFields, encargado: user?.displayName || user?.username || "", encargadoId: current ? String(current.id) : "", usuario: current?.alias || user?.username || "" }); } else navigate("/cash_flow_control/create"); }} title="Nueva caja" aria-label="Nueva caja" className="rounded p-1 text-red-100 hover:bg-red-700"><Plus className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { if (isNew) { const current = responsibles.find((person) => Number(person.id) === Number(user?.id)); reset({ ...initialFields, encargado: user?.displayName || user?.username || "", encargadoId: current ? String(current.id) : "", usuario: current?.nombre || "" }); } else navigate("/cash_flow_control/create"); }} title="Nueva caja" aria-label="Nueva caja" className="rounded p-1 text-red-100 hover:bg-red-700"><Plus className="h-4 w-4" /></button>
           {!isNew && <button type="button" onClick={deleteCash} disabled={!editable || !isOwner || loading || uncertain} title="Eliminar caja" aria-label="Eliminar caja" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
           <button type="button" onClick={() => { if (report && !reportBusy) void printReportFor(report); }} disabled={!report || reportBusy} title="Imprimir reporte" aria-label="Imprimir reporte" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Printer className="h-4 w-4" /></button>
           <button type="button" onClick={() => { if (report && !reportBusy) void sendReportFor(report); }} disabled={!report || reportBusy} title="Enviar reporte" aria-label="Enviar reporte" className="rounded p-1 text-red-100 hover:bg-red-700 disabled:opacity-50"><Mail className="h-4 w-4" /></button>
@@ -241,9 +241,18 @@ function CashForm() {
           <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:h-full lg:overflow-y-auto">
             <h2 className="mb-3 text-base font-bold text-slate-800">Caja {caja?.id ?? "nueva"}</h2>
             <div className="space-y-4"><HookFormInput<CashFields> name="apertura" label="Fecha inicio" readOnly />{isClosed && caja?.fechaCierre && <HookFormInput<CashFields> name="cierre" label="Fecha cierre" readOnly />}
-              {isNew ? <HookFormAutocomplete<CashFields> name="encargadoId" label="Encargado" options={responsibleOptions} disabled={loading || loadingResponsibles} onOptionSelected={(option)=>setValue("usuario", option ? String(option.alias ?? "") : "")} /> : <HookFormInput<CashFields> name="encargado" label="Encargado" readOnly />}
+              {isNew ? <HookFormAutocomplete<CashFields> name="encargadoId" label="Encargado" options={responsibleOptions} disabled={loading || loadingResponsibles} onOptionSelected={(option)=>setValue("usuario", option ? String(option.label ?? "") : "")} /> : <HookFormInput<CashFields> name="encargado" label="Encargado" readOnly />}
               {responsiblesError && isNew && <p role="alert" className="text-xs text-red-700">{responsiblesError}</p>}
               <HookFormInput<CashFields> name="inicial" label="Monto inicial S/" type="number" min="0" step="0.01" readOnly={!editable || loading || (!isNew && !isOwner)} /><HookFormSelect<CashFields> name="estado" label="Estado" options={[{value:"ACTIVO",label:"ACTIVO"},{value:"CERRADA",label:"CERRADA"}]} disabled={isNew || !editable || loading} /><HookFormInput<CashFields> name="usuario" label="Usuario" readOnly /></div>
+            <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm">
+              {([
+                ["Efectivo S/", Number(caja?.ingresos || 0), "bg-slate-50 text-slate-800"],
+                ["Movilidad S/", Number(detail?.movilidad || 0), "bg-teal-700 text-white"],
+                ["Tarjeta / Yape / Depósito S/", Number(caja?.tarjeta || 0), "bg-blue-50 text-blue-700"],
+                ["Salidas S/", Number(caja?.salidas || 0), "bg-red-600 text-white"],
+                ["Total S/", Number(caja?.efectivoEsperado || 0), "bg-slate-800 text-white"],
+              ] as const).map(([label, value, style]) => <div key={label} className={`flex justify-between gap-2 rounded-md px-2 py-2 font-semibold ${style}`}><span>{label}</span><span>{money(value)}</span></div>)}
+            </div>
 
           </aside>
           <div className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-col"><div role="tablist" aria-label="Secciones de caja" className="flex gap-1 overflow-x-auto border-b border-slate-200">{([ ["productos","Producto"], ["mozos","Reporte Mozos"], ["movimientos","Movimiento"] ] as const).map(([key,label]) => <button key={key} type="button" role="tab" aria-selected={formTab===key} onClick={()=>setFormTab(key)} className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-semibold ${formTab===key ? "border-[#B23636] text-[#96312a]" : "border-transparent text-slate-500 hover:text-slate-700"}`}>{label}</button>)}</div>
@@ -263,3 +272,4 @@ function CashForm() {
 }
 export function CashFlowWebList() { return <CashList/>; }
 export function CashFlowWebForm() { return <CashForm/>; }
+

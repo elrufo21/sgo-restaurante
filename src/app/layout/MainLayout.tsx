@@ -5,6 +5,7 @@ import {
   Menu,
   X,
   ChevronDown,
+  ChevronRight,
   Armchair,
   ClipboardList,
   Wallet,
@@ -57,6 +58,10 @@ export default function MainLayout() {
   const userMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState(""); // 🔍 buscador
   const { pathname } = location;
+  const [reportsOpen, setReportsOpen] = useState(() => pathname.startsWith("/reports/"));
+  useEffect(() => {
+    if (pathname.startsWith("/reports/")) setReportsOpen(true);
+  }, [pathname]);
   const matches = useMatches();
   const currentRoute = [...matches].reverse().find((match) =>
     (match.handle as { breadcrumb?: { label: string }[] } | undefined)?.breadcrumb?.length,
@@ -515,10 +520,6 @@ export default function MainLayout() {
     .filter((item) => canAccessNavigation(item.to, permissions))
     .sort((a, b) => navigationPaths.indexOf(a.to) - navigationPaths.indexOf(b.to));
 
-  const filteredItems = navItems.filter((item) =>
-    item.label.toUpperCase().includes(search.toUpperCase()),
-  );
-
   // Render de items del menú
   const renderNavItem = (
     item: (typeof navItems)[0],
@@ -540,12 +541,36 @@ export default function MainLayout() {
         title={!open && !alwaysShowLabel ? item.label : undefined}
         onClick={() => setMobileOpen(false)}
       >
-        {item.icon}
+        {open || alwaysShowLabel ? <ChevronRight size={16} className="shrink-0" aria-hidden="true" /> : item.icon}
         {(open || alwaysShowLabel) && (
           <span className="truncate">{item.label}</span>
         )}
       </Link>
     );
+  };
+
+  const renderNavigation = (alwaysShowLabel = false) => {
+    const query = search.trim().toLocaleLowerCase();
+    const reports = navItems.filter((item) => item.to.startsWith("/reports/"));
+    const matchingReports = !query || "reportes".includes(query) ? reports : reports.filter((item) => item.label.toLocaleLowerCase().includes(query));
+    let reportsRendered = false;
+    return navItems.map((item) => {
+      if (!item.to.startsWith("/reports/")) return !query || item.label.toLocaleLowerCase().includes(query) ? renderNavItem(item, alwaysShowLabel) : null;
+      if (reportsRendered) return null;
+      reportsRendered = true;
+      if (!matchingReports.length) return null;
+      const showLabel = open || alwaysShowLabel;
+      const expanded = showLabel && (reportsOpen || Boolean(query));
+      const active = reports.some((report) => pathname === report.to || pathname.startsWith(report.to + "/"));
+      return <div key="reportes">
+        <button type="button" aria-label="Reportes" aria-expanded={expanded} title={showLabel ? undefined : "Reportes"}
+          onClick={() => { if (!showLabel) { setOpen(true); setReportsOpen(true); } else setReportsOpen((value) => !value); }}
+          className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${showLabel ? "justify-start" : "justify-center"} ${active ? "bg-slate-700 text-white" : "text-slate-200 hover:bg-slate-700/70 hover:text-white"}`}>
+          {showLabel ? <><ChevronDown size={16} aria-hidden="true" className="shrink-0" /><span className="truncate text-left">Reportes</span></> : <BarChart3 size={20} aria-hidden="true" />}
+        </button>
+        {expanded && <div className="ml-3 mt-1 space-y-1 border-l border-slate-600 pl-2">{matchingReports.map((report) => renderNavItem(report, alwaysShowLabel))}</div>}
+      </div>;
+    });
   };
 
   return (
@@ -594,9 +619,7 @@ export default function MainLayout() {
 
         {/* Navegación */}
         <nav className="mt-4 flex flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3">
-          {(search ? filteredItems : navItems).map((item) =>
-            renderNavItem(item),
-          )}
+          {renderNavigation()}
         </nav>
 
         <div className="border-t border-slate-700/70 px-3 py-3 text-center text-xs text-slate-400">
@@ -643,9 +666,7 @@ export default function MainLayout() {
         </div>
 
         <nav className="mt-4 flex flex-1 flex-col gap-1 overflow-y-auto px-2 pb-4">
-          {(search ? filteredItems : navItems).map((item) =>
-            renderNavItem(item, true),
-          )}
+          {renderNavigation(true)}
         </nav>
       </aside>
 

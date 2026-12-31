@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Shopping, ShoppingFormData, ShoppingItem } from "@/app/shopping/types/shopping";
 import { apiRequest } from "@/shared/helpers/apiRequest";
-import { addDaysToLocalDateISO, getLocalDateISO } from "@/shared/helpers/localDate";
+import { addDaysToLocalDateISO } from "@/shared/helpers/localDate";
+import { getPeruDateISO } from "@/shared/helpers/peruDateTime";
 import { API_BASE_URL, buildApiUrl } from "@/shared/config/api";
 
 interface ShoppingState {
@@ -120,7 +121,7 @@ const buildCompraPayload = (
   const docCode = (safeTrim(data.documento) as DocTypeCode) || "03";
   const docConfig = docTypeConfig[docCode] ?? docTypeConfig["03"];
   const now = new Date();
-  const today = safeTrim(data.fechaEmision) || getLocalDateISO(now);
+  const today = safeTrim(data.fechaEmision) || getPeruDateISO(now);
   const condicion = safeTrim(data.condicion).toUpperCase();
   const isCredito = condicion === "CREDITO";
   const serieNumero = safeTrim(data.numero);

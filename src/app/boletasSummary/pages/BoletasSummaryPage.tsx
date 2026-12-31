@@ -3,6 +3,7 @@ import { BackArrowButton } from "@/components/common/BackArrowButton";
 import { TotalsSummary } from "@/components/common/TotalsSummary";
 import { toast } from "@/shared/ui/toast";
 import { formatDateTime } from "@/shared/helpers/formatDate";
+import { getPeruDateISO } from "@/shared/helpers/peruDateTime";
 import { downloadCpeFile } from "@/shared/helpers/downloadCpeFile";
 import { apiRequest } from "@/shared/helpers/apiRequest";
 import { buildApiUrl } from "@/shared/config/api";
@@ -35,11 +36,6 @@ const formatCurrency = (value: number) =>
   });
 
 const safeTrim = (value: unknown) => String(value ?? "").trim();
-
-const pad2 = (value: number) => String(value).padStart(2, "0");
-
-const toLocalIsoDate = (date: Date) =>
-  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 
 const toDateOnly = (value: string) => {
   const raw = safeTrim(value);
@@ -168,7 +164,7 @@ export default function BoletasSummaryPage() {
   const [sendBoletasStatus, setSendBoletasStatus] =
     useState<SendBoletasStatus>("PENDIENTES");
   const [filteredRows, setFilteredRows] = useState<BoletaSummaryDocument[]>([]);
-  const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+  const todayIso = useMemo(() => getPeruDateISO(), []);
   const firstDayOfMonthIso = useMemo(
     () => `${todayIso.slice(0, 8)}01`,
     [todayIso],
@@ -309,7 +305,7 @@ export default function BoletasSummaryPage() {
         1,
     );
     const now = new Date();
-    const todayIso = toLocalIsoDate(now);
+    const todayIso = getPeruDateISO(now);
     const serieResumen = todayIso.replaceAll("-", "");
     const referenceDateIso =
       toDateOnly(referenceDate) ||

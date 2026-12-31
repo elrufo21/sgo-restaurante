@@ -1,3 +1,5 @@
+import { getPeruDateISO } from "@/shared/helpers/peruDateTime";
+
 type DateLike = string | number | Date;
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -5,7 +7,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-export const getLocalDateISO = (date: Date = new Date()) => {
+export const getLocalDateISO = (date?: Date) => {
+  if (!date) return getPeruDateISO();
   const offsetMs = date.getTimezoneOffset() * 60 * 1000;
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
 };

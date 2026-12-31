@@ -1,5 +1,7 @@
 import { useState } from "react";
 import axios, { type AxiosRequestConfig, type Method } from "axios";
+import { getPeruDateTime } from "@/shared/helpers/peruDateTime";
+import { shouldAttachAuth } from "@/shared/helpers/apiRequest";
 
 export function useApi<TResponse = unknown, TBody = unknown>() {
   const [data, setData] = useState<TResponse | null>(null);
@@ -22,6 +24,10 @@ export function useApi<TResponse = unknown, TBody = unknown>() {
         method,
         data: body,
         ...config,
+        headers: {
+          ...config.headers,
+          ...(shouldAttachAuth(url) ? { "X-SGO-Fecha-Peru": getPeruDateTime() } : {}),
+        },
       });
 
       const result = response.data;
